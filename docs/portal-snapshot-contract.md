@@ -51,7 +51,7 @@ optional view; a portal must tolerate its absence) is built from
 | `temporary.entries[]` | `{address, jail, banned_at, duration, expires_at, first_seen, country_code, country_name, country_state}` |
 
 `address` is an IP, a CIDR network or `low-high` range. `first_seen` is when
-Guardian first observed the entry, not when it was added. `persisted` is
+Keepwatch first observed the entry, not when it was added. `persisted` is
 `null` when firewalld has no permanent ipset file. `country_state` is
 `RESOLVED`, `PENDING` (lookup budget reached this run) or `UNAVAILABLE`.
 Entries are capped at 1000 per list (newest first); `total` and `countries`

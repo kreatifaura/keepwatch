@@ -59,4 +59,4 @@ Timer runs 30 seconds after previous completion. Inspect state locally if needed
 sudo bash scripts/uninstall-security.sh
 ```
 
-Only new units and code are removed. Configuration and state remain. Existing Guardian services are not restarted. Do not delete their directories.
+Only new units and code are removed. Configuration and state remain. Existing Keepwatch services are not restarted. Do not delete their directories.

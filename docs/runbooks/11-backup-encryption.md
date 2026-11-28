@@ -2,7 +2,7 @@
 
 Nightly Authentik and Pangolin backups are encrypted with
 [age](https://age-encryption.org) to a public key. The private key lives only
-on the operator's Mac and NAS, so the backup volume and the Guardian host
+on the operator's Mac and NAS, so the backup volume and the monitored host
 cannot read the backups. Backups older than 14 days are deleted
 automatically.
 
@@ -39,7 +39,7 @@ age-keygen -y ~/.config/keepwatch/backup-identity.txt
 The last command prints the public key (`age1…`). It is not secret.
 
 The Mac copy is a plain file readable only by your user, protected at rest by
-FileVault. Never copy the private key to the Guardian host, the portal host,
+FileVault. Never copy the private key to the monitored host, the portal host,
 or Git.
 
 ## 2. Protected copy on the NAS
@@ -61,7 +61,7 @@ file. To use the NAS copy, decrypt it first to a private file:
 **If both the Mac file and the NAS copy (or its passphrase) are lost, every
 encrypted backup is permanently unrecoverable.**
 
-## 3. Prepare the Guardian host (before deploying the release)
+## 3. Prepare the monitored host (before deploying the release)
 
 ```bash
 sudo dnf install -y age
@@ -82,7 +82,7 @@ one per line; lines starting with `#` are comments.
 
 ## 4. Deploy
 
-`src/backup.py` is release-managed. Deploy it with the next Guardian release
+`src/backup.py` is release-managed. Deploy it with the next Keepwatch release
 through the Release Manager; do not copy it by hand. Before deploying, note
 how many backups exist and which are older than 14 days:
 
@@ -131,5 +131,5 @@ containers, and deletes the decrypted copy afterwards. It prints
 ## Rollback
 
 If encrypted backups fail, the backup alert fires. Restore the previous
-Guardian release through the Release Manager; earlier releases write
+Keepwatch release through the Release Manager; earlier releases write
 unencrypted backups and ignore the recipients file.

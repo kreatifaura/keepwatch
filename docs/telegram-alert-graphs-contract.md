@@ -1,7 +1,7 @@
 # Telegram alert graphs: construction contract
 
 Status: renderer and durable photo delivery constructed locally for the next
-Guardian feature release. No production photo delivery is enabled by this
+Keepwatch feature release. No production photo delivery is enabled by this
 document.
 
 ## Scope

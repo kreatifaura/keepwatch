@@ -1,10 +1,10 @@
 # Authentik monitoring token rotation (Phase 1, operator-run)
 
-Rotates the key of `keepwatch-audit-token`, the token Guardian's Auth
+Rotates the key of `keepwatch-audit-token`, the token Keepwatch's Auth
 monitor uses to read Authentik's event log. Design and evidence are in
 `docs/authentik-rotation-contract.md`. The script is
 `scripts/authentik-rotate.py`. It is an operator tool, not part of the
-Guardian release, and it runs only when you run it.
+Keepwatch release, and it runs only when you run it.
 
 ## How it works
 
@@ -20,7 +20,7 @@ new one, checks the new key reads events, then replaces only the
 - It holds the Auth monitor's own lock while switching, so no monitor run
   sees half a change.
 - It never prints, logs or sends a key anywhere except to Authentik.
-- Each rotation makes Authentik record `model_updated` on the token. Guardian
+- Each rotation makes Authentik record `model_updated` on the token. Keepwatch
   reports that as a **HIGH "Sensitive Authentik security event"** alert.
   **That alert is expected after every rotation.** An unexpected one, at a
   time you did not rotate, is worth investigating.
@@ -105,7 +105,7 @@ sudo /usr/bin/python3 -I -B ~/authentik-rotate.py status
 - `plan` and `rotate` list the tokens of `keepwatch`. **Any token other
   than `keepwatch-audit-token` is unexpected.** Someone holding the key
   could have created it; investigate and delete it in the admin.
-- Guardian's reminders follow `token_last_rotated` and `token_rotation_days`
+- Keepwatch's reminders follow `token_last_rotated` and `token_rotation_days`
   in `auth.json`, when those are configured. Setting them up is a separate
   config change.
 - Remove the copy: `rm ~/authentik-rotate.py`.

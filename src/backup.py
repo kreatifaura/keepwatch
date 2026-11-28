@@ -213,9 +213,9 @@ def queue(s, message):
 def incident(s, key, bad, detail):
     active = s["incidents"].get(key, False)
     if bad and not active:
-        queue(s, "🚨 Backup Guardian — " + key + "\n" + detail)
+        queue(s, "🚨 Backup Keepwatch — " + key + "\n" + detail)
     elif active and not bad:
-        queue(s, "✅ Backup Guardian recovered — " + key + "\n" + detail)
+        queue(s, "✅ Backup Keepwatch recovered — " + key + "\n" + detail)
     s["incidents"][key] = bool(bad)
 
 def deliver(s):
@@ -539,7 +539,7 @@ def prune(now=None, keep_days=RETENTION_DAYS):
     """Delete backups older than keep_days; never the newest valid one.
 
     Interrupted .partial directories are removed after two days. Anything
-    that is not a Guardian backup directory is left alone.
+    that is not a Keepwatch backup directory is left alone.
     """
     now = utc() if now is None else now
     if not ROOT.exists():
@@ -621,7 +621,7 @@ def assess(s, report=False):
     if report and not Path("/etc/keepwatch/disable-legacy-daily-report").exists():
         active = [key for key, value in s["incidents"].items() if value]
         queue(s,
-            "📋 Backup Guardian — daily report\n"
+            "📋 Backup Keepwatch — daily report\n"
             "Scope: local Authentik and Pangolin application backups\n"
             "Last completion: "
             + (latest[0].astimezone(SGT).strftime("%Y-%m-%d %H:%M SGT")

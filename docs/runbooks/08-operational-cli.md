@@ -2,7 +2,7 @@
 
 ## Purpose
 
-keepwatch provides read-only access to persisted Guardian
+keepwatch provides read-only access to persisted Keepwatch
 monitoring observations and systemd service status.
 
 It does not modify monitoring state, deliver notifications,

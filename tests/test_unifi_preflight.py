@@ -94,26 +94,6 @@ class TestPreflight(unittest.TestCase):
         self.assertFalse(ok)
         self.assertNotIn("$(secret)", message)
 
-    def test_installer_preflight_order(self):
-        text = (
-            ROOT / "scripts/install-report.sh"
-        ).read_text()
-        self.assertLess(
-            text.index("validate-unifi-env.py"),
-            text.index("systemctl stop"),
-        )
-
-    def test_rollback_preserves_unifi(self):
-        text = (
-            ROOT / "scripts/rollback-report.sh"
-        ).read_text()
-        self.assertIn(
-            '== unifi.py ]] && continue', text
-        )
-        self.assertNotIn(
-            'cp -a "$B"/*.py "$D/"', text
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

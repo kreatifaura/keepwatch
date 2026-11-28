@@ -1,5 +1,5 @@
 [Unit]
-Description=Keepwatch Network Guardian read-only UniFi monitoring
+Description=Keepwatch Network Keepwatch read-only UniFi monitoring
 Wants=network-online.target
 After=network-online.target
 StartLimitIntervalSec=300

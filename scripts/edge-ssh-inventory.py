@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read-only inventory for the edge, ingress and SSH reviews.
 
-Run as root on the Guardian host:  sudo /usr/bin/python3 -I -B edge-ssh-inventory.py
+Run as root on the monitored host:  sudo /usr/bin/python3 -I -B edge-ssh-inventory.py
 
 It changes nothing: no writes, restarts or reloads. It prints configuration
 facts and aggregate request rates only. It never prints key material,

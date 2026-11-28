@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and sign a read-only Guardian snapshot for the Keepwatch Portal.
+"""Build and sign a read-only Keepwatch snapshot for the Keepwatch Portal.
 
 Runs as root without network access. It reuses the allowlisted keepwatch views,
 adds current host values and sanitised configuration, signs the exact payload

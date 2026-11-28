@@ -1,15 +1,15 @@
 # Keepwatch Portal — Design Proposal
 
 Status: proposal for operator review, 2026-11-20. Nothing here authorises
-production access, deployment, or a change to the Guardian release inventory.
+production access, deployment, or a change to the Keepwatch release inventory.
 
 Visual concept (laptop, phone, settings, data path):
 https://claude.ai/artifact/GD4pmiWHuRWqsXAMJmcFwL
 
 ## 1. Goal
 
-A web portal, viewable on a laptop and a phone, that shows what Guardian on
-the Guardian host is observing and doing: posture, incidents, host/traffic/auth/
+A web portal, viewable on a laptop and a phone, that shows what Keepwatch on
+the monitored host is observing and doing: posture, incidents, host/traffic/auth/
 backup/UniFi/delivery signals, timers, release identity, credential dates, and
 the configured thresholds. It also lets the operator *propose* setting changes
 visually.
@@ -18,7 +18,7 @@ The portal runs on Coolify on the separate OCI instance portal-host.example.com.
 
 ## 2. Constraints taken from this repository
 
-- Guardian is read-only monitoring and must stay so (README, decision 24).
+- Keepwatch is read-only monitoring and must stay so (README, decision 24).
 - `keepwatch` is read-only and must not be exposed through a public web endpoint
   (`docs/runbooks/08-operational-cli.md`).
 - Production mutation requires the trusted launcher, Linux root, an
@@ -31,13 +31,13 @@ The portal runs on Coolify on the separate OCI instance portal-host.example.com.
 
 ## 3. Cross-host data path (the core question)
 
-**Recommendation: the Guardian host pushes signed snapshots outbound. Nothing new
-listens on the Guardian host.**
+**Recommendation: the monitored host pushes signed snapshots outbound. Nothing new
+listens on the monitored host.**
 
 ```
-The Guardian host (guarded host)                         the portal host (Coolify)
+The monitored host (guarded host)                         the portal host (Coolify)
 ┌──────────────────────────────┐                  ┌─────────────────────────────┐
-│ Guardian monitors (unchanged)│                  │ guardian-portal container   │
+│ Keepwatch monitors (unchanged)│                  │ guardian-portal container   │
 │   /var/lib/keepwatch-*/state.json  │                  │  POST /ingest  (public route│
 │            │ keepwatch.collect()│                  │   IP-restricted, sig check) │
 │ keepwatch-portal-feed  (root, 30s) │                  │  Hono API + React SPA       │
@@ -53,12 +53,12 @@ Why this over the alternatives:
 
 | Option | Verdict |
 |---|---|
-| Portal pulls from an HTTP API on the Guardian host | Rejected: adds an inbound listener on the guarded host and contradicts runbook 08. |
-| WireGuard/Tailscale between hosts, portal pulls | Rejected for v1: puts a new network daemon on the Guardian host and still needs a listener. |
-| SSH from portal into the Guardian host to run `keepwatch` | Rejected: a key on the portal host that reaches the Guardian host is the worst blast radius. |
-| **The Guardian host pushes signed snapshots out** | **Chosen**: no inbound surface; a compromised portal can neither reach the Guardian host nor forge snapshots (it holds only the public key). |
+| Portal pulls from an HTTP API on the monitored host | Rejected: adds an inbound listener on the guarded host and contradicts runbook 08. |
+| WireGuard/Tailscale between hosts, portal pulls | Rejected for v1: puts a new network daemon on the monitored host and still needs a listener. |
+| SSH from portal into the monitored host to run `keepwatch` | Rejected: a key on the portal host that reaches the monitored host is the worst blast radius. |
+| **The monitored host pushes signed snapshots out** | **Chosen**: no inbound surface; a compromised portal can neither reach the monitored host nor forge snapshots (it holds only the public key). |
 
-### 3.1 Feed components on the Guardian host (new Guardian release, e.g. v1.6.0)
+### 3.1 Feed components on the monitored host (new Keepwatch release, e.g. v1.6.0)
 
 - `keepwatch-portal-feed.service` + timer (root, oneshot, every 30 s). Calls the
   existing `keepwatch.collect()` for `status health security traffic auth unifi
@@ -86,14 +86,14 @@ Why this over the alternatives:
 - Reject unless: signature valid for the pinned public key, `host_id`
   matches, `seq` > last accepted, `generated_at` within ±120 s.
 - OCI security list (and Coolify Traefik `ipAllowList`) admit `/ingest` only
-  from the Guardian host's egress IP.
+  from the monitored host's egress IP.
 - Body limit 2 MiB; JSON schema validated before storage.
 
 ### 3.3 Dead-man watch
 
 If no valid snapshot arrives for 3 minutes the portal sends its own Telegram
 alert through a **separate bot token**. This gives you an outside-in signal
-when the Guardian host is down, cut off or compromised — something Guardian cannot
+when the monitored host is down, cut off or compromised — something Keepwatch cannot
 tell you about itself.
 
 ## 4. Settings: propose, don't write
@@ -101,7 +101,7 @@ tell you about itself.
 The portal shows live values from the last snapshot and lets you edit them in
 forms with validation and a "would have fired in the last 7 days" preview
 computed from stored history. Saving produces a **change proposal** (JSON
-diff, reason, author, expiry 24 h), confirmed with your passkey. The Guardian host
+diff, reason, author, expiry 24 h), confirmed with your passkey. The monitored host
 picks it up on the next push; you apply it at the terminal with
 `keepwatch-config apply`. The next snapshot proves whether it landed.
 
@@ -122,10 +122,10 @@ Two routes, each with two independent checks:
 | Everyday | `https://portal.example.com` (public) | Authentik sign-in via Traefik forward auth, outpost on the portal host | Portal passkey |
 | Break-glass | `https://portal-host.<tailnet>.ts.net` | Tailscale identity and device (Tailscale Serve to `127.0.0.1:3000`) | Portal passkey |
 
-- Authentik runs on the Guardian host, so the everyday route fails closed when
-  the Guardian host or Authentik is down. The break-glass route depends on nothing on
-  the Guardian host and is no weaker: it replaces Authentik with Tailscale.
-- Pangolin SSO was rejected: it would route the UI through the Guardian host and add
+- Authentik runs on the monitored host, so the everyday route fails closed when
+  the monitored host or Authentik is down. The break-glass route depends on nothing on
+  the monitored host and is no weaker: it replaces Authentik with Tailscale.
+- Pangolin SSO was rejected: it would route the UI through the monitored host and add
   a tunnel between the hosts.
 - Passkeys are bound to one hostname, so each route has its own registered
   passkeys. Recovery codes work on both. Sessions are host-only cookies and are
@@ -183,7 +183,7 @@ Two routes, each with two independent checks:
 | Auth | SimpleWebAuthn (passkeys) |
 | Live updates | Server-Sent Events when a new snapshot is accepted |
 | Deploy | One Dockerfile, one container, Coolify app from a Git repo; health check `/healthz` |
-| Feed (the Guardian host) | Python 3.9 stdlib + system `openssl`, inside this repository |
+| Feed (the monitored host) | Python 3.9 stdlib + system `openssl`, inside this repository |
 
 Repository: the portal in its own repo (`keepwatch-portal`); the feed and
 `keepwatch-config` in this repo, because they ship through the Release Manager.
@@ -195,7 +195,7 @@ Repository: the portal in its own repo (`keepwatch-portal`); the feed and
 2. **M1 — Read-only portal.** Ingest, storage, Posture, Incidents, signal
    pages, System page, dead-man watch, passkey login, Authentik and tailnet
    routes.
-   Feed released as Guardian v1.6.0 through the normal gates.
+   Feed released as Keepwatch v1.6.0 through the normal gates.
 3. **M2 — History and charts.** Roll-ups, threshold overlays, 7-day previews.
 4. **M3 — Proposals.** Settings editor, proposal queue, `keepwatch-config apply`
    with rollback, audit log.
@@ -213,7 +213,7 @@ Confirmed 2026-11-20:
   the portal host, not proxied.
 - Settings changes are proposal-and-terminal-apply only (section 4).
 
-- The Guardian host's outbound IPv4 has been provided. It is not stored in this
+- The monitored host's outbound IPv4 has been provided. It is not stored in this
   repository; it is supplied at deploy time (below) and in the the portal host OCI
   security list. The push unit forces IPv4 so the allowlist stays one address.
 - The dead-man watch uses a second Telegram bot whose token exists only on
@@ -223,7 +223,7 @@ Confirmed 2026-11-20:
 
 | Variable | Purpose |
 |---|---|
-| `INGEST_ALLOWED_IPS` | The Guardian host outbound IPv4 (comma-separated list) |
+| `INGEST_ALLOWED_IPS` | The monitored host outbound IPv4 (comma-separated list) |
 | `FEED_PUBLIC_KEY` | Ed25519 public key of `keepwatch-portal-feed` (PEM or base64) |
 | `FEED_HOST_ID` | Expected `host_id` in snapshots, e.g. `example-host` |
 | `WATCH_TELEGRAM_BOT_TOKEN` | Second bot token (Coolify secret) |
@@ -239,12 +239,12 @@ Confirmed 2026-11-20:
 
 ## 11. Snapshot delivery model
 
-The feed is a periodic heartbeat, not event webhooks. Every 30 s the Guardian host
+The feed is a periodic heartbeat, not event webhooks. Every 30 s the monitored host
 POSTs one complete, signed snapshot of current state. Full snapshots (not
 deltas) make each push idempotent and self-healing after a missed tick, and the
 arrival itself is the liveness signal the dead-man watch relies on. Event-only
 webhooks would be silent exactly when the host is down. The HTTP response to
-each push is the only channel back to the Guardian host and carries pending
+each push is the only channel back to the monitored host and carries pending
 proposals; the portal never initiates a connection.
 
 ## 12. Transport security
@@ -263,7 +263,7 @@ Layers, each covering a different failure:
 Ingest endpoint: `https://ingest.example.com:8443/ingest`, a separate
 Traefik entrypoint from the UI. Its DNS record must not be proxied by a CDN
 (for example Cloudflare "DNS only"), otherwise the source IP seen by OCI is the
-CDN, not the Guardian host, and the allowlist cannot work.
+CDN, not the monitored host, and the allowlist cannot work.
 
 Optional later: encrypt the snapshot body to a portal X25519 key as well, so
 it stays confidential even if TLS terminated somewhere unexpected. Not needed
@@ -272,14 +272,14 @@ for v1 because TLS terminates on the portal host itself.
 ## 13. The portal host network allowlist
 
 OCI security lists filter by IP and port, not URL path, so ingest gets its own
-port (8443) that only the Guardian host may reach. Port 443 keeps serving other
+port (8443) that only the monitored host may reach. Port 443 keeps serving other
 Coolify apps and the public UI (`portal`), which Authentik protects.
 
 1. OCI Console → Networking → Virtual cloud networks → the portal host's VCN →
    Subnets → the portal host's subnet → its Security List.
-2. Add ingress rule: stateful, source CIDR `<the Guardian host IPv4>/32`, protocol
+2. Add ingress rule: stateful, source CIDR `<the monitored host IPv4>/32`, protocol
    TCP, source port all, destination port `8443`, description
-   `Keepwatch feed ingest from the Guardian host`.
+   `Keepwatch feed ingest from the monitored host`.
 3. Confirm no rule opens 8443 (or all ports) to `0.0.0.0/0` in the security
    list or in any network security group on the instance's VNIC. Rules from
    both are combined, so one broad rule anywhere opens the port.
@@ -287,13 +287,13 @@ Coolify apps and the public UI (`portal`), which Authentik protects.
    and Docker forwards published ports around the host's `INPUT` rules
    (iptables or firewalld), so rules there have no effect on 8443. An optional
    host-level layer belongs in Docker's `DOCKER-USER` chain
-   (`-m conntrack --ctorigdstport 8443 ! -s <the Guardian host IPv4> -j DROP`),
+   (`-m conntrack --ctorigdstport 8443 ! -s <the monitored host IPv4> -j DROP`),
    persisted separately because it is lost on reboot.
 5. In Coolify's proxy configuration add a Traefik entrypoint on `:8443`; the
    portal's ingest router uses only that entrypoint plus an `ipAllowList` of
    the same IP. Certificates come from the existing HTTP-01 challenge on
    port 80.
-6. Verify: from the Guardian host, `curl -sS https://ingest.example.com:8443/healthz`
+6. Verify: from the monitored host, `curl -sS https://ingest.example.com:8443/healthz`
    succeeds; from any other network `nc -vz -w 5 ingest.example.com 8443`
-   times out. The Guardian host's
+   times out. The monitored host's
    own egress rules must allow TCP 8443 out (OCI default allows all egress).
