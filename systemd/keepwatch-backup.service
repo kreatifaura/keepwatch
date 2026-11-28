@@ -1,0 +1,14 @@
+[Unit]
+Description=Keepwatch Authentik and Pangolin application backup
+Requires=docker.service
+After=docker.service
+RequiresMountsFor=/mnt/roms
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/keepwatch/backup.py backup
+TimeoutStartSec=45min
+UMask=0077
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

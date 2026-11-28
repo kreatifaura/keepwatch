@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the Keepwatch ban list collector every minute
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=keepwatch-ban-collector.service
+[Install]
+WantedBy=timers.target

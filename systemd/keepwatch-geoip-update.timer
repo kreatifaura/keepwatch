@@ -1,0 +1,11 @@
+[Unit]
+Description=Update Keepwatch GeoLite2 databases twice weekly
+
+[Timer]
+OnCalendar=Mon,Thu *-*-* 03:20:00
+RandomizedDelaySec=6h
+Persistent=true
+Unit=keepwatch-geoip-update.service
+
+[Install]
+WantedBy=timers.target

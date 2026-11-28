@@ -1,0 +1,8 @@
+[Unit]
+Description=Keepwatch Traefik log rotation check
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

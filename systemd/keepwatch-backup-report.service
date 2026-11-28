@@ -1,0 +1,27 @@
+[Unit]
+Description=Keepwatch daily backup status report
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/keepwatch/backup.py report
+TimeoutStartSec=5min
+UMask=0077
+# backup.py check/report does not use Docker. It reads root-owned backups
+# under /mnt/roms and telegram.env, writes only the two paths below, and
+# sends Telegram messages. python3 does not change SELinux domain, so
+# NoNewPrivileges is safe here (unlike keepwatch-logrotate).
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/keepwatch-backup /var/lib/keepwatch-report-feed
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+AmbientCapabilities=

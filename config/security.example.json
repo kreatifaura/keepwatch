@@ -1,0 +1,13 @@
+{
+  "interface": "enp0s6",
+  "network_floor_bytes_per_second": 262144,
+  "thresholds": {
+    "cpu": {"warning":70,"critical":90,"recovery":60,"seconds":180},
+    "memory": {"warning":80,"critical":90,"recovery":70,"seconds":180},
+    "disk": {"warning":80,"critical":90,"recovery":75,"seconds":60},
+    "swap": {"warning":25,"critical":60,"recovery":15,"seconds":300},
+    "rx_ratio": {"warning":3,"critical":5,"recovery":2,"seconds":180},
+    "tx_ratio": {"warning":3,"critical":5,"recovery":2,"seconds":180},
+    "errors": {"warning":1,"critical":10,"recovery":0.1,"seconds":60}
+  }
+}

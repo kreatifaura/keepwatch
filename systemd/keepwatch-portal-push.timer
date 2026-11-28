@@ -1,0 +1,9 @@
+[Unit]
+Description=Push the Keepwatch portal snapshot periodically
+[Timer]
+OnBootSec=90s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=keepwatch-portal-push.service
+[Install]
+WantedBy=timers.target

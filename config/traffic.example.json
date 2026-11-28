@@ -1,0 +1,49 @@
+{
+  "log": "/opt/pangolin/config/traefik/logs/access.json",
+  "max_read_bytes": 8388608,
+  "client_attribution": null,
+  "thresholds": {
+    "rps": {
+      "warning": 50,
+      "critical": 100,
+      "recovery": 30,
+      "seconds": 60
+    },
+    "client_per_min": {
+      "warning": 300,
+      "critical": 600,
+      "recovery": 200,
+      "seconds": 60
+    },
+    "4xx": {
+      "warning": 100,
+      "critical": 300,
+      "recovery": 60,
+      "seconds": 60
+    },
+    "5xx": {
+      "warning": 20,
+      "critical": 50,
+      "recovery": 5,
+      "seconds": 60
+    },
+    "429": {
+      "warning": 50,
+      "critical": 150,
+      "recovery": 20,
+      "seconds": 60
+    },
+    "log_mb": {
+      "warning": 25,
+      "critical": 100,
+      "recovery": 20,
+      "seconds": 0
+    },
+    "coverage": {
+      "warning": 1,
+      "critical": 1,
+      "recovery": 1,
+      "seconds": 0
+    }
+  }
+}

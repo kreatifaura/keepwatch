@@ -1,0 +1,25 @@
+[Unit]
+Description=Keepwatch Security Monitor
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=oneshot
+User=keepwatch
+Group=keepwatch
+EnvironmentFile=/etc/keepwatch/telegram.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/keepwatch/security.py
+StateDirectory=keepwatch-security
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+TimeoutStartSec=25

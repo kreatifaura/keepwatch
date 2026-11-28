@@ -1,0 +1,10 @@
+[Unit]
+Description=Keepwatch backup report at 08:00 Singapore time
+
+[Timer]
+OnCalendar=*-*-* 08:00:00 Asia/Singapore
+Persistent=true
+Unit=keepwatch-backup-report.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,32 @@
+[Unit]
+Description=Keepwatch ban list collector (read-only)
+After=fail2ban.service firewalld.service
+[Service]
+Type=oneshot
+User=root
+# The daily report (keepwatch) reads the ban list; nothing else changes.
+Group=keepwatch
+ExecStart=/usr/bin/python3 /opt/keepwatch/ban_collector.py
+StateDirectory=keepwatch-ban-collector
+StateDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+# nft needs the host's netlink; Fail2Ban is reached over its Unix socket.
+# No IP traffic is allowed.
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+CapabilityBoundingSet=CAP_NET_ADMIN
+ReadWritePaths=/var/lib/keepwatch-ban-collector
+InaccessiblePaths=-/etc/keepwatch/telegram.env -/etc/keepwatch/portal-feed.key -/etc/keepwatch/portal-push.json
+MemoryMax=192M
+CPUQuota=50%
+TasksMax=16
+TimeoutStartSec=50

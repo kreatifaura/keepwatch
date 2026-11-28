@@ -1,0 +1,10 @@
+[Unit]
+Description=Check Keepwatch backup health every 30 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=30min
+Unit=keepwatch-backup-check.service
+
+[Install]
+WantedBy=timers.target
