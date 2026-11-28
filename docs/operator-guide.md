@@ -5,6 +5,10 @@ on/off switches, and how to put each one back. Each section says what a
 feature does, how to check it, and the exact commands. The runbooks in
 `docs/runbooks/` have the full detail for each monitor.
 
+To install, follow `docs/runbooks/fresh-install.md`. Its installer sets up
+the security monitor and the `keepwatch` command; the other modules are
+installed by hand for now (section 3).
+
 Run every command on the monitored host unless it says otherwise.
 
 **Rules that always apply**
@@ -15,8 +19,8 @@ Run every command on the monitored host unless it says otherwise.
   `failed` or unexpected result.
 - Keepwatch is read-only: it watches and alerts, and never changes the host.
   Every change in this guide is one you make yourself.
-- `sudo` does not search `/usr/local/sbin`. Type the full path, for example
-  `/usr/local/sbin/keepwatch`.
+- On many distributions `sudo` does not search `/usr/local/bin`. Type the
+  full path, for example `/usr/local/bin/keepwatch`.
 
 ---
 
@@ -28,7 +32,7 @@ Run every command on the monitored host unless it says otherwise.
 | Configuration | `/etc/keepwatch/` | root; files the service user reads are group `keepwatch`, mode `0640` |
 | Telegram bot token and chat | `/etc/keepwatch/telegram.env` | root, `0600` |
 | State and history | `/var/lib/keepwatch-*` | the service that writes it |
-| Command-line tool | `/usr/local/sbin/keepwatch` | root |
+| Command-line tool | `/usr/local/bin/keepwatch` | root |
 | Services and timers | `keepwatch-*.service`, `keepwatch-*.timer` | systemd |
 
 Most monitors run from a timer and exit. Two run all the time:
@@ -44,7 +48,7 @@ Takes a minute. All of these only read.
 Keepwatch's own self-check. Read the summary at the end:
 
 ```bash
-sudo /usr/local/sbin/keepwatch doctor
+sudo /usr/local/bin/keepwatch doctor
 ```
 
 Expect no output (no failed units):
@@ -62,13 +66,13 @@ systemctl list-timers 'keepwatch-*' --all
 Expect a recent successful backup and no open backup incidents:
 
 ```bash
-sudo /usr/local/sbin/keepwatch backup
+sudo /usr/local/bin/keepwatch backup
 ```
 
 Credentials that are due for rotation soon:
 
 ```bash
-sudo /usr/local/sbin/keepwatch credentials
+sudo /usr/local/bin/keepwatch credentials
 ```
 
 `keepwatch` has more views (`status`, `security`, `traffic`, `auth`, `unifi`,
@@ -131,7 +135,7 @@ blocks anything itself.
 **Check.** Expect `"policy": "ACTIVE"` when on, or `"DISABLED"` when off:
 
 ```bash
-sudo /usr/local/sbin/keepwatch auth --json | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["data"]["threat_proposals"], indent=2))'
+sudo /usr/local/bin/keepwatch auth --json | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["data"]["threat_proposals"], indent=2))'
 ```
 
 **Turn on.** Create the file with the right owner and mode first, then
@@ -174,7 +178,7 @@ logins, always alert.
 counted)`:
 
 ```bash
-sudo /usr/local/sbin/keepwatch auth --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["known_login_alerts"])'
+sudo /usr/local/bin/keepwatch auth --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["known_login_alerts"])'
 ```
 
 **Change a setting in `auth.json` safely.** Edit only the `KEY = …` and
