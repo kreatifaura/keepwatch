@@ -1,0 +1,6 @@
+# Paths the public repository owns: the upstream sync seeds them once, then leaves them alone.
+README.md
+CONTRIBUTING.md
+SECURITY.md
+.github
+.public-owned

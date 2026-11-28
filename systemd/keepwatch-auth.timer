@@ -1,0 +1,8 @@
+[Unit]
+Description=Run keepwatch-auth periodically
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

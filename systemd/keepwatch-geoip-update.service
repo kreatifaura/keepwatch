@@ -1,0 +1,37 @@
+[Unit]
+Description=Keepwatch guarded GeoLite2 database update
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/bin/python3 /opt/keepwatch/geoip-updater.py run
+StateDirectory=keepwatch-geoip-update
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/usr/share/GeoIP
+InaccessiblePaths=-/etc/keepwatch/telegram.env -/etc/keepwatch/authentik.env -/etc/keepwatch/portal-feed.key -/etc/keepwatch/portal-push.json
+MemoryMax=512M
+CPUQuota=75%
+TasksMax=32
+TimeoutStartSec=7min

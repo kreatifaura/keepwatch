@@ -1,0 +1,22 @@
+[Unit]
+Description=Keepwatch consolidated daily report
+After=network-online.target
+[Service]
+Type=oneshot
+User=keepwatch
+Group=keepwatch
+EnvironmentFile=/etc/keepwatch/telegram.env
+ExecStart=/usr/bin/python3 /opt/keepwatch/report_delivery.py
+StateDirectory=keepwatch-daily-report
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+TimeoutStartSec=30

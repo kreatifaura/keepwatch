@@ -1,0 +1,24 @@
+[Unit]
+Description=Keepwatch Traefik access log rotation
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/logrotate -s /var/lib/keepwatch-logrotate/status /etc/keepwatch/traefik-logrotate.conf
+StateDirectory=keepwatch-logrotate
+UMask=0077
+# Rotation creates files as root:keepwatch and signals Traefik through the
+# Docker socket. ProtectSystem is left out until its write paths (the Traefik
+# log directory, /var/lib/keepwatch-report-feed, the Docker socket) are confirmed
+# on the host.
+# No NoNewPrivileges: on SELinux hosts it blocks the init_t -> logrotate_t
+# domain transition (nnp_transition denied), and logrotate running as init_t
+# cannot open its logrotate_var_lib_t state file.
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_FOWNER
+AmbientCapabilities=

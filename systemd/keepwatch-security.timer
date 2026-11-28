@@ -1,0 +1,9 @@
+[Unit]
+Description=Keepwatch Security Monitoring Timer
+[Timer]
+OnBootSec=60s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=keepwatch-security.service
+[Install]
+WantedBy=timers.target

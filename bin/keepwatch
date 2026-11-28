@@ -1,0 +1,76 @@
+#!/bin/sh
+set -eu
+
+umask 077
+
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+
+exec /usr/bin/python3 -I -B -c '
+import os
+import stat
+import sys
+from pathlib import Path
+
+def fail():
+    print(
+        "Keepwatch: trusted execution validation failed.",
+        file=sys.stderr,
+    )
+    raise SystemExit(2)
+
+def validate(path, directory=False):
+    try:
+        info = path.lstat()
+    except OSError:
+        fail()
+
+    if info.st_uid != 0:
+        fail()
+
+    if info.st_mode & 0o022:
+        fail()
+
+    expected = (
+        stat.S_ISDIR if directory else stat.S_ISREG
+    )
+
+    if not expected(info.st_mode):
+        fail()
+
+for arg in sys.argv[1:]:
+    if arg.startswith(("--root", "--config")):
+        print(
+            "Custom paths are disabled in production.",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+
+base = Path("/opt/keepwatch")
+
+for path in (Path("/"), Path("/opt"), base):
+    validate(path, directory=True)
+
+try:
+    entries = list(base.iterdir())
+except OSError:
+    fail()
+
+for path in entries:
+    if path.suffix == ".py":
+        validate(path)
+
+    elif path.name == "__pycache__":
+        validate(path, directory=True)
+
+        for cached in path.iterdir():
+            validate(cached)
+
+validate(base / "keepwatch.py")
+
+sys.path.insert(0, str(base))
+
+from keepwatch import main
+
+raise SystemExit(main())
+' "$@"

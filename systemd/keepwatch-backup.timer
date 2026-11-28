@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly Keepwatch application backup
+
+[Timer]
+OnCalendar=*-*-* 01:30:00 Asia/Singapore
+RandomizedDelaySec=5min
+Persistent=true
+Unit=keepwatch-backup.service
+
+[Install]
+WantedBy=timers.target

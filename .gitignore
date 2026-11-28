@@ -1,0 +1,37 @@
+Python
+
+# Keepwatch secrets
+.env
+*.env
+.env.*
+*.pem
+*.key
+*.crt
+*.p12
+acme.json
+
+# Production configuration
+/config/config.json
+/config/security.json
+
+# Runtime state
+state.json
+*-state.json
+*.lock
+
+# Logs and backups
+*.log
+logs/
+backups/
+*.before-*
+*.bak
+*.zip
+*.tar.gz
+
+# Operating system
+.DS_Store
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.pytest_cache/

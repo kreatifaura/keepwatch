@@ -1,0 +1,9 @@
+[Unit]
+Description=Build the Keepwatch portal snapshot periodically
+[Timer]
+OnBootSec=75s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=keepwatch-portal-feed.service
+[Install]
+WantedBy=timers.target

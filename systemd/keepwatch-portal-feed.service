@@ -1,0 +1,30 @@
+[Unit]
+Description=Keepwatch portal snapshot builder (signed, read-only)
+[Service]
+Type=oneshot
+User=root
+Group=keepwatch-portal
+ExecStart=/usr/bin/python3 /opt/keepwatch/portal_feed.py
+StateDirectory=keepwatch-portal-feed
+StateDirectoryMode=0750
+UMask=0027
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+# Root reads its own key; reading other services' 0700 state needs only this.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+ReadWritePaths=/var/lib/keepwatch-portal-feed
+InaccessiblePaths=-/etc/keepwatch/telegram.env -/etc/keepwatch/portal-push.json
+MemoryMax=128M
+CPUQuota=50%
+TasksMax=16
+TimeoutStartSec=25

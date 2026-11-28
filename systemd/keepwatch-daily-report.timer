@@ -1,0 +1,8 @@
+[Unit]
+Description=Keepwatch daily report and retry (90-second boundary grace)
+[Timer]
+OnCalendar=*-*-* *:00/2:00 Asia/Singapore
+Persistent=true
+AccuracySec=1s
+[Install]
+WantedBy=timers.target

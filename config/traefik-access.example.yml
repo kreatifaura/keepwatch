@@ -1,0 +1,14 @@
+accessLog:
+  filePath: /var/log/traefik/access.json
+  format: json
+  bufferingSize: 0
+  fields:
+    defaultMode: drop
+    names:
+      StartUTC: keep
+      DownstreamStatus: keep
+      ClientHost: keep
+      RouterName: keep
+      Duration: keep
+    headers:
+      defaultMode: drop

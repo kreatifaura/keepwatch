@@ -1,0 +1,25 @@
+[Unit]
+Description=Keepwatch restricted SSH collector
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/keepwatch/ssh_collector.py
+UMask=0027
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+InaccessiblePaths=/etc/keepwatch -/var/lib/keepwatch-auth
+ReadWritePaths=/var/lib/keepwatch-ssh-collector /var/lib/keepwatch-ssh-feed
+RestrictAddressFamilies=AF_UNIX
+# journalctl reads root-owned journal files; no other privilege is needed.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+MemoryMax=128M
+CPUQuota=50%
+TasksMax=16
+TimeoutStartSec=25
