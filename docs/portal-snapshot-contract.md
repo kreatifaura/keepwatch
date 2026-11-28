@@ -1,7 +1,7 @@
 # Portal Snapshot Contract — schema `keepwatch-portal-snapshot/1`
 
 Shared by `src/portal_feed.py`, `src/portal_push.py` (this repository) and the
-Guardian Portal ingest endpoint. Any incompatible change requires a new schema
+Keepwatch Portal ingest endpoint. Any incompatible change requires a new schema
 identifier.
 
 ## Envelope (HTTP body of `POST /ingest`)

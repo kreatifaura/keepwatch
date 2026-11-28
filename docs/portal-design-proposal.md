@@ -1,4 +1,4 @@
-# Guardian Portal — Design Proposal
+# Keepwatch Portal — Design Proposal
 
 Status: proposal for operator review, 2026-11-20. Nothing here authorises
 production access, deployment, or a change to the Guardian release inventory.

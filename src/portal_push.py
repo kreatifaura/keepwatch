@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Send the latest signed Guardian snapshot to the Guardian Portal.
+"""Send the latest signed Guardian snapshot to the Keepwatch Portal.
 
 Runs as the unprivileged keepwatch-portal user. It can read only the published
 envelope and its own configuration, makes one outbound HTTPS request per run
