@@ -4,7 +4,7 @@
 
 `keepwatch-portal-feed` builds a signed, allowlisted snapshot of Guardian's
 persisted observations every 30 s. `keepwatch-portal-push` sends it outbound to the
-Guardian Portal on the portal host. Nothing listens on the monitored host, nothing is
+Keepwatch Portal on the portal host. Nothing listens on the monitored host, nothing is
 written to Guardian state, and proposals in the portal's reply are ignored
 until milestone M3. Contract: `docs/portal-snapshot-contract.md`.
 
