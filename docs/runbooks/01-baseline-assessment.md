@@ -12,7 +12,7 @@ baseline before implementing new security controls.
 - Pangolin / Gerbil / Traefik
 - Keepwatch
 
-## 1. Check Guardian service
+## 1. Check Keepwatch service
 
 ```bash
 sudo systemctl show keepwatch \
@@ -24,7 +24,7 @@ sudo systemctl show keepwatch \
   --no-pager -l
 ```
 
-## 2. Check Guardian files
+## 2. Check Keepwatch files
 
 ```bash
 sudo ls -lah \
@@ -68,7 +68,7 @@ uptime
 
 ## Verification
 
-- Guardian runs as a non-root user.
+- Keepwatch runs as a non-root user.
 - Required containers are operational.
 - No unintended container ports are published.
 - Sufficient disk and memory capacity is available.

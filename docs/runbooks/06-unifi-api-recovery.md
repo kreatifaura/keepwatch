@@ -2,7 +2,7 @@
 
 ## Incident
 
-November 2026: Guardian experienced persistent HTTP 403
+November 2026: Keepwatch experienced persistent HTTP 403
 responses from the UniFi API. Device and LAN observations
 became stale.
 

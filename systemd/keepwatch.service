@@ -1,5 +1,5 @@
 [Unit]
-Description=Keepwatch Network Guardian external HTTPS watchdog
+Description=Keepwatch Network Keepwatch external HTTPS watchdog
 Wants=network-online.target
 After=network-online.target
 StartLimitIntervalSec=300

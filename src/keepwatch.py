@@ -915,6 +915,32 @@ def bans_view(now, path):
 
 
 def doctor_view(root, config, now):
+    profile_status, profile = read_json(config / "standalone.json", 4096)
+    if profile_status != "MISSING":
+        if (profile_status != "AVAILABLE" or type(profile.get("schema")) is not int
+                or profile != {"schema": 1, "profile": "host-monitoring"}):
+            raise ValueError("Invalid standalone profile")
+        service = unit_status("keepwatch-security.service")
+        timer = unit_status("keepwatch-security.timer")
+        state_status = state(root, "security")[0]
+        monitoring = "UNKNOWN"
+        if service.get("LoadState") == timer.get("LoadState") == "loaded":
+            if timer.get("ActiveState") == "active":
+                monitoring = "ACTIVE"
+            elif (timer.get("ActiveState") == service.get("ActiveState") == "inactive"
+                    and state_status == "MISSING"):
+                monitoring = "STAGED"
+        return {
+            "profile": profile["profile"],
+            "monitoring": monitoring,
+            "state_files": {
+                name: state_status if name == "security" else "NOT INSTALLED"
+                for name in COMPONENTS
+            },
+            "units": {"keepwatch-security.service": service, "keepwatch-security.timer": timer},
+            "host": host_status(),
+        }
+
     return {
         "state_files": {
             name: state(root, name)[0]
@@ -1069,7 +1095,7 @@ def display_value(key, value, parent=None, section=None):
 def main(argv=None):
     p = argparse.ArgumentParser(
         prog="keepwatch",
-        description="Read-only Guardian operational CLI",
+        description="Read-only Keepwatch operational CLI",
         allow_abbrev=False,
     )
 

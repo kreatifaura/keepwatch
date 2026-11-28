@@ -2,21 +2,21 @@
 
 ## Purpose
 
-`keepwatch-portal-feed` builds a signed, allowlisted snapshot of Guardian's
+`keepwatch-portal-feed` builds a signed, allowlisted snapshot of Keepwatch's
 persisted observations every 30 s. `keepwatch-portal-push` sends it outbound to the
 Keepwatch Portal on the portal host. Nothing listens on the monitored host, nothing is
-written to Guardian state, and proposals in the portal's reply are ignored
+written to Keepwatch state, and proposals in the portal's reply are ignored
 until milestone M3. Contract: `docs/portal-snapshot-contract.md`.
 
 | Unit | User | Network | Reads | Writes |
 |---|---|---|---|---|
-| `keepwatch-portal-feed` | root, group `keepwatch-portal` | none (`PrivateNetwork`) | Guardian state, config, `/proc`, signing key | `/var/lib/keepwatch-portal-feed` |
+| `keepwatch-portal-feed` | root, group `keepwatch-portal` | none (`PrivateNetwork`) | Keepwatch state, config, `/proc`, signing key | `/var/lib/keepwatch-portal-feed` |
 | `keepwatch-portal-push` | `keepwatch-portal` | outbound IPv4 only | envelope, push config | nothing |
 
 ## Release status
 
 The source, units and tests are bound into the v1.6.0 release inventory. Install
-them only through a Guardian release built, verified and deployed with the
+them only through a Keepwatch release built, verified and deployed with the
 Release Manager. Do not copy files onto the host by hand.
 
 The Release Manager treats these four units as an optional, closed lifecycle
@@ -55,7 +55,7 @@ sudo chmod 0640 /etc/keepwatch/portal-push.json
 ## Activation (after the release is installed)
 
 Activation is a separate operator change. Repeat this gate after every
-Guardian release transaction because the Release Manager intentionally leaves
+Keepwatch release transaction because the Release Manager intentionally leaves
 the portal timers disabled.
 
 ```bash
@@ -99,7 +99,7 @@ dead-man watch will alert if the swap takes longer than three minutes.
 sudo systemctl disable --now keepwatch-portal-feed.timer keepwatch-portal-push.timer
 ```
 
-Guardian monitoring and Telegram delivery are unaffected.
+Keepwatch monitoring and Telegram delivery are unaffected.
 
 ## Ban lists (`keepwatch-ban-collector`)
 

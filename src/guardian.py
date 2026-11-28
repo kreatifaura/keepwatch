@@ -113,7 +113,7 @@ def update(state, target, ok, detail, threshold):
 def report(state, config, test=False):
     lines = [
         ("🧪 TEST REPORT" if test else "📋 DAILY REPORT")
-        + " — Keepwatch Network Guardian",
+        + " — Keepwatch Network Keepwatch",
         "Scope: external HTTPS reachability",
     ]
     for target in config["targets"]:
@@ -165,7 +165,7 @@ def main():
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        raise SystemExit("Guardian already running; stop it before manual tests.")
+        raise SystemExit("Keepwatch already running; stop it before manual tests.")
 
     for key in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
         if not os.environ.get(key):

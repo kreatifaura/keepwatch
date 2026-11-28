@@ -163,7 +163,7 @@ def blocking(root, now):
                     and type(jail.get("count")) is int):
                 lines.append("  " + safe_text(jail["name"], 64)
                              + f": {jail['count']:,}")
-    lines.append("Source: read-only ban collector; Guardian never "
+    lines.append("Source: read-only ban collector; Keepwatch never "
                  "changes bans.")
     return lines, attention
 

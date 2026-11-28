@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Operator-run rotation of Guardian's Authentik monitoring token key.
+"""Operator-run rotation of Keepwatch's Authentik monitoring token key.
 
 Phase 1 of docs/authentik-rotation-contract.md (approved 2026-11-25). Run as
-root on the Guardian host:
+root on the monitored host:
 
     /usr/bin/python3 -I -B authentik-rotate.py plan      # read-only
     /usr/bin/python3 -I -B authentik-rotate.py rotate    # type ROTATE

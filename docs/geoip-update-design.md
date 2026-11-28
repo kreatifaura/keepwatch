@@ -11,11 +11,11 @@ Use the official `/usr/bin/geoipupdate` one-shot client with fixed arguments:
 `-f /etc/keepwatch/GeoIP.conf -d <private-staging-directory>`. The root-owned
 configuration has exact mode `0600`, contains only the MaxMind account ID,
 license key, and `GeoLite2-Country GeoLite2-ASN` edition IDs, and is excluded
-from Guardian releases, checkpoints, logs, Telegram, and ordinary backups.
+from Keepwatch releases, checkpoints, logs, Telegram, and ordinary backups.
 The license-key validator accepts the underscore used by current MaxMind keys;
 it still rejects whitespace, shell metacharacters, extra configuration fields,
 and non-approved editions.
-Guardian does not accept credential environment variables because they are more
+Keepwatch does not accept credential environment variables because they are more
 easily inherited or exposed through process inspection.
 
 The updater has network access only to perform the official client request. The
@@ -42,7 +42,7 @@ the credential file. Update and collection are separate services and locks.
    directory. Publish Country and ASN from same-filesystem staging, syncing each
    file and directory. The old provenance remains active during this window, so
    the collector rejects a mixed pair.
-9. Publish the new provenance manifest last and read it back through Guardian's
+9. Publish the new provenance manifest last and read it back through Keepwatch's
    normal verifier. Only then mark the transaction complete and prune older
    retained pairs according to a bounded retention policy.
 10. On failure or interruption, restore the complete previous pair and its
@@ -58,7 +58,7 @@ Use a root-only oneshot service and randomized timer no more than twice weekly.
 The service receives network access, a private temporary directory, strict
 filesystem write access limited to its state directory and `/usr/share/GeoIP`,
 an empty capability bounding set, `NoNewPrivileges=yes`, bounded memory/tasks/
-runtime, and no access to Guardian/Telegram/UniFi credentials. Successful
+runtime, and no access to Keepwatch/Telegram/UniFi credentials. Successful
 no-change runs remain successful; authentication, download, metadata, publish,
 or recovery failures produce only bounded reason/status codes.
 

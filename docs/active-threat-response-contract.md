@@ -8,7 +8,7 @@ Stage 1 (observe and propose) is implemented for v1.9.0; see
 
 Active threat response is a future, narrowly bounded way to contain an exact
 remote IP after corroborated local evidence. It is not GeoIP policy, a
-replacement for Fail2Ban, progressive SSH banning, or permission for Guardian
+replacement for Fail2Ban, progressive SSH banning, or permission for Keepwatch
 to edit the existing `guardian-manual-block` set.
 
 The current ban collector remains read-only. GeoIP, ASN, country, reputation,
@@ -19,13 +19,13 @@ its own thresholds and recovery design and must not share response state.
 ## Closed default
 
 - The response engine, privileged helper, and timer are absent or disabled by
-  default. Deploying Guardian does not activate them.
+  default. Deploying Keepwatch does not activate them.
 - The first release is observe-and-propose only. It may produce a bounded
   proposal, but cannot change nftables, firewalld, Fail2Ban, Traefik, OCI, or a
   container.
 - A later enforcement profile requires its own signed activation purpose,
   interactive confirmation, isolated rehearsal, release identity, and
-  production approval. Approval to deploy or activate another Guardian feature
+  production approval. Approval to deploy or activate another Keepwatch feature
   does not authorize response actions.
 - Missing, stale, malformed, ambiguous, or contradictory evidence fails closed
   to an ordinary alert with no proposal or mutation.
@@ -119,7 +119,7 @@ durable intent with the dedicated kernel set:
   helper and requires operator recovery; and
 - recovery never flushes a table, chain, manual set, or unrelated entry.
 
-Guardian alerting and monitoring continue if response is unavailable. RC8
+Keepwatch alerting and monitoring continue if response is unavailable. RC8
 emergency recovery, Manager transactions, credential lifecycle, portal feed,
 and UniFi immutability remain outside this state machine.
 

@@ -132,7 +132,7 @@ admin("POST", "core/tokens/", {"identifier": "minted-extra", "user": user, "inte
 code, text = run(rot.plan)
 ok("plan reports an extra token of this user", "EXTRA TOKENS: minted-extra" in text, text.strip().splitlines()[2:3])
 
-# 5. Which events key resets leave (does rotation trigger Guardian's HIGH alert?).
+# 5. Which events key resets leave (does rotation trigger Keepwatch's HIGH alert?).
 s, d = call("GET", "events/events/?ordering=-created&page_size=40", ADMIN)
 seen = []
 for e in (d or {}).get("results", []):

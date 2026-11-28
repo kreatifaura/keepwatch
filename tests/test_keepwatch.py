@@ -27,6 +27,18 @@ class TestKeepwatch(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
+    def test_standalone_doctor_distinguishes_staged_and_omitted_modules(self):
+        (self.root / "standalone.json").write_text(
+            '{"schema":1,"profile":"host-monitoring"}'
+        )
+        with patch.object(keepwatch, "unit_status", return_value={
+            "LoadState": "loaded", "ActiveState": "inactive",
+        }), patch.object(keepwatch, "host_status", return_value={}):
+            result = keepwatch.doctor_view(self.root, self.root, NOW)
+        self.assertEqual(result["monitoring"], "STAGED")
+        self.assertEqual(result["state_files"]["security"], "MISSING")
+        self.assertEqual(result["state_files"]["unifi"], "NOT INSTALLED")
+
     def write(self, name, data):
         directory = self.root / ("keepwatch-" + name)
         directory.mkdir(exist_ok=True)

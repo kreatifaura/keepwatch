@@ -10,7 +10,7 @@ service-account credential rotation".
   `AUTHENTIK_TOKEN` from `/etc/keepwatch/authentik.env` and only reads the
   events API.
 - `auth.json` holds `token_expiry`, and optionally `token_last_rotated` and
-  `token_rotation_days`. Guardian sends reminders at 30, 14, 7, 1 and 0 days
+  `token_rotation_days`. Keepwatch sends reminders at 30, 14, 7, 1 and 0 days
   and weekly when overdue. `keepwatch credentials` shows the configured
   lifecycle, not token validity.
 - Rotation is manual: create or reset the key in Authentik, edit the env file,
@@ -116,7 +116,7 @@ reminder. Automating it would make the tool its own trust anchor.
 
 - Authentik 2026.8.6.
 - The monitoring token is `keepwatch-audit-token`, owned by user
-  `keepwatch`, intent API Access, **non-expiring**. Guardian's
+  `keepwatch`, intent API Access, **non-expiring**. Keepwatch's
   `token_expiry` in `auth.json` is therefore an operator reminder date, not
   an Authentik expiry.
 - The only other tokens are the two authentik-managed
@@ -136,7 +136,7 @@ reminder. Automating it would make the tool its own trust anchor.
   monitoring identity is read-only and cannot change its own token, so the
   separate rotator identity is required, as designed.
 - The operator confirms that `keepwatch-audit-token` and the
-  `keepwatch` user are used only by Guardian, so rotation breaks no
+  `keepwatch` user are used only by Keepwatch, so rotation breaks no
   other consumer.
 
 ## Rehearsal findings (2026-11-25, disposable Authentik 2026.8.6)
@@ -169,7 +169,7 @@ group.
 - Owner rights are already broad. A holder of the monitoring key can,
   today, create additional tokens for `keepwatch` and delete its token.
   So granting `keepwatch` `Set a token's key` on its own token adds no
-  meaningful power to a thief: they could already lock Guardian out by
+  meaningful power to a thief: they could already lock Keepwatch out by
   deleting the token, and already persist by minting a token.
 - Consequently, rotation limits key age but cannot by itself evict a thief
   who minted a token. Detection covers that: the Auth monitor raises HIGH
@@ -199,7 +199,7 @@ group.
 
 ## Phase 1 implemented (2026-11-25)
 
-`scripts/authentik-rotate.py` is operator-run and not in the Guardian
+`scripts/authentik-rotate.py` is operator-run and not in the Keepwatch
 release inventory. It has four commands: `plan` and `status` (read-only),
 and `rotate` and `recover`. The procedure is in
 `docs/runbooks/12-authentik-rotation.md`.
@@ -226,7 +226,7 @@ and `rotate` and `recover`. The procedure is in
   - no key in output.
   The disposable environment was removed afterwards.
 - **`set_key` records `model_updated authentik_core.token <identifier>`**,
-  so every rotation raises Guardian's HIGH "Sensitive Authentik security
+  so every rotation raises Keepwatch's HIGH "Sensitive Authentik security
   event" alert. The runbook tells the operator to expect it.
 
 Phase 2, automatic rotation on a timer, needs new release-inventory entries

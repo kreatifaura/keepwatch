@@ -76,7 +76,7 @@ class RotationCase(unittest.TestCase):
         self.config = self.etc / "auth.json"
         self.lock = base / "auth" / "auth.lock"
         self.state = base / "state"
-        self.env_text = "# Guardian Authentik\nAUTHENTIK_TOKEN=%s\nOTHER=keep\n" % OLD
+        self.env_text = "# Keepwatch Authentik\nAUTHENTIK_TOKEN=%s\nOTHER=keep\n" % OLD
         self.write(self.env, self.env_text, 0o600)
         self.config_text = json.dumps({
             "api_url": EVENTS, "known_ssh_ips": ["198.51.100.1"],

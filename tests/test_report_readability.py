@@ -299,7 +299,7 @@ class TestReportReadability(unittest.TestCase):
         self.assertIn("details omitted", result)
 
     def test_report_preserves_short_unicode_message(self):
-        message = "🛡️ Guardian" + chr(10) + "Healthy"
+        message = "🛡️ Keepwatch" + chr(10) + "Healthy"
         self.assertEqual(
             report_delivery.fit_message(message),
             message,

@@ -13,7 +13,7 @@ capacity limits without a separate bounded-runtime review.
 ## Read-only IP intelligence contract
 
 Authentication monitoring may consume
-`/var/lib/keepwatch-ssh-feed/intelligence.json`. Guardian never performs a remote
+`/var/lib/keepwatch-ssh-feed/intelligence.json`. Keepwatch never performs a remote
 lookup and never writes to Fail2Ban. The optional local file is limited to 1
 MiB, 10,000 canonical public IP addresses, schema version 1, and a 15-minute
 maximum age. It is opened without following symbolic links and must be a regular
@@ -47,7 +47,7 @@ it becomes stale.
 
 The producer counts observed transitions into the current Fail2Ban ban set. It
 does not claim to reconstruct bans that occurred between collections or before
-Guardian began observing a source. It has no unban, ban, reload, network, or
+Keepwatch began observing a source. It has no unban, ban, reload, network, or
 remote-database operation. The collector is bound into the exact release
 inventory without adding another timer or privileged service. The historical
 v1.4.0 bootstrap is normalized only by recording this newly managed file as
@@ -59,7 +59,7 @@ activation marker was created after separate operator approval. See
 
 ### GeoLite2 provenance gate
 
-Guardian does not download or redistribute MaxMind databases. Before every
+Keepwatch does not download or redistribute MaxMind databases. Before every
 enabled collection, it requires the root-owned, non-writable regular file
 `/usr/share/GeoIP/keepwatch-provenance.json`. The strict schema identifies
 provider `MaxMind`, license `GeoLite2-EULA`, and exactly the Country and ASN
