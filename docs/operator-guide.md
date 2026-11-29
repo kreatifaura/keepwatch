@@ -6,8 +6,8 @@ feature does, how to check it, and the exact commands. The runbooks in
 `docs/runbooks/` have the full detail for each monitor.
 
 To install, follow `docs/runbooks/fresh-install.md`. Its installer sets up
-the security monitor and the `keepwatch` command; the other modules are
-installed by hand for now (section 3).
+the security monitor, the `keepwatch` command and any other module you
+choose (section 3), with every timer left disabled.
 
 Run every command on the monitored host unless it says otherwise.
 
@@ -115,14 +115,10 @@ sudo systemctl disable --now keepwatch-traffic.timer
 sudo systemctl enable --now keepwatch-traffic.timer
 ```
 
-**Not yet configurable.** Some values are still fixed in this version, so
-check them before you rely on a module:
-
-- times are shown in UTC+8, and the backup, backup-report and daily-report
-  timers run on Singapore time;
-- backups are written to `/mnt/roms/keepwatch-backups`, and the backup module
-  expects the Authentik and Pangolin containers and folders;
-- the backup and health-report code expect Pangolin under `/opt/pangolin`.
+**Units copied by hand.** The unit files in `systemd/` still carry the
+original host's schedule time zone and backup mount. The installer rewrites
+both; if you copy units yourself, change `OnCalendar=` and
+`RequiresMountsFor=` to match your host.
 
 ---
 
