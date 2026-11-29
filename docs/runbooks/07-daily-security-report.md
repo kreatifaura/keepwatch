@@ -28,7 +28,7 @@ can be restored.
 Preview the report as it stands now, without sending anything:
 
 ```bash
-sudo keepwatch report
+sudo /usr/local/bin/keepwatch report
 ```
 
 Configure Telegram first, then:
@@ -43,7 +43,7 @@ before monitoring did.
 ## Check delivery
 
 ```bash
-sudo keepwatch outbox
+sudo /usr/local/bin/keepwatch outbox
 ```
 
 An empty queue means Telegram accepted the message. It doesn't prove someone

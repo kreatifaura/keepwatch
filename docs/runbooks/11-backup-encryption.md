@@ -51,11 +51,17 @@ to both `plan` and `apply`:
 }
 ```
 
-- `mount` is a mounted filesystem for backups, ideally a separate disk.
-  `destination` must be a folder directly inside it.
+- `mount` is a mounted filesystem for backups. Use a separate disk or
+  volume: a backup on the same disk as the server is lost with it.
+  `destination` must be a folder directly inside it. `findmnt` lists mounts.
 - Each of the 1 to 16 targets has a label (lowercase letters, digits and
   `-`), the name of the target's PostgreSQL container, and the application
-  folder to archive.
+  folder to archive. `sudo docker ps --format '{{.Names}}  {{.Image}}'` lists
+  containers.
+- **The container name must stay the same.** Some platforms, Coolify among
+  them, add a deploy timestamp to app container names, so the name changes on
+  every redeploy and the next backup fails. Use a database whose container has
+  a fixed name, or that platform's own database backups.
 - `layout` is `tree`, which archives the whole folder, or `pangolin`, for a
   [Pangolin](https://github.com/fosrl/pangolin) install. `pangolin` keeps its
   configuration folder and top-level YAML and environment files, and leaves
@@ -114,7 +120,7 @@ the timers:
 
 ```bash
 sudo systemctl start keepwatch-backup-check.service
-sudo keepwatch backup
+sudo /usr/local/bin/keepwatch backup
 ```
 
 ```bash

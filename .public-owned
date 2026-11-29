@@ -14,3 +14,5 @@ docs/runbooks/08-operational-cli.md
 docs/runbooks/10-portal-feed.md
 docs/runbooks/11-backup-encryption.md
 docs/runbooks/12-authentik-rotation.md
+docs/runbooks/13-https-watchdog.md
+docs/runbooks/14-geoip.md
