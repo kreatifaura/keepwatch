@@ -44,8 +44,12 @@ always redirects, choose one of these:
   up, but not that the app behind them works:
 
   ```bash
-  sudo sed -i 's/"accepted_statuses": \[200\]/"accepted_statuses": [200, 302]/' /etc/keepwatch/config.json && sudo grep accepted /etc/keepwatch/config.json
+  sudo python3 -c 'import json; p="/etc/keepwatch/config.json"; d=json.load(open(p)); [t.update(accepted_statuses=[200, 302]) for t in d["targets"] if t["url"]=="https://www.example.com/"]; open(p,"w").write(json.dumps(d, indent=2)+"\n")' && sudo grep -A3 accepted /etc/keepwatch/config.json
   ```
+
+  Replace the URL with yours. The installer writes each list over several
+  lines, so a one-line `sed` pattern won't match it; this edits the file as
+  JSON and keeps its owner and mode.
 
 To see where a URL redirects to:
 
