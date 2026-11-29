@@ -107,9 +107,17 @@ def read_json(path, limit=MAX_STATE):
             os.close(fd)
 
 
+def state_dir(name):
+    """Name of a component's directory under /var/lib, and of its unit."""
+    # The HTTPS watchdog is the one component whose directory and unit are
+    # not "keepwatch-" plus its component name. Spell it out, so that renaming
+    # the prefix renames this name and the installed one the same way.
+    return "keepwatch" if name == "guardian" else "keepwatch-" + name
+
+
 def state(root, name):
     return read_json(
-        root / ("keepwatch-" + name) / "state.json"
+        root / state_dir(name) / "state.json"
     )
 
 
@@ -245,7 +253,7 @@ def status_view(root):
     units = {}
 
     for name in DAEMONS:
-        unit = "keepwatch-" + name + ".service"
+        unit = state_dir(name) + ".service"
         units[unit] = unit_status(unit)
 
     for name in TIMERS:

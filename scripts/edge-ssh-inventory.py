@@ -210,7 +210,10 @@ def rates():
             stream.seek(0, os.SEEK_END)
             size = stream.tell()
             stream.seek(max(0, size - 64 * 1024 * 1024))
-            lines = stream.read().splitlines()[-ACCESS_LINES:]
+            tail = stream.read(64 * 1024 * 1024).splitlines()
+            if size > 64 * 1024 * 1024:
+                tail = tail[1:]
+            lines = tail[-ACCESS_LINES:]
     except OSError as exc:
         print("  " + type(exc).__name__)
         return
@@ -245,6 +248,13 @@ def rates():
         return
     print("  records %d over %.1f hours" % (sum(per_router.values()),
                                            (last - first) / 3600))
+    print("  sample UTC: %s to %s" % tuple(
+        datetime.datetime.fromtimestamp(stamp, datetime.timezone.utc).isoformat()
+        for stamp in (first, last)
+    ))
+    print("  HTTP 429 responses in sample: %d" % sum(
+        counts[429] for counts in statuses.values()
+    ))
 
     def peak(counter, router, fraction=1.0):
         values = sorted(v for k, v in counter.items() if k[0] == router)

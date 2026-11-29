@@ -16,4 +16,6 @@ docker compose down -v && rm .env
 - `prove_rotator.py` shows that a separate account with object permissions
   cannot set another user's token key. This is the original design, now
   superseded; its expected result is 403.
-- `e2e_rotate.py` must report `12 passed, 0 failed`.
+- `e2e_rotate.py` must report `17 passed, 0 failed`. The scheduled path
+  checks an early run, a due rotation, and an interruption after the remote
+  key change. Recovery uses the saved journal.
