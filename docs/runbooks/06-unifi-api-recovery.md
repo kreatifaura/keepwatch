@@ -1,108 +1,71 @@
-# UniFi API Recovery
+# UniFi monitoring
 
-## Incident
+Polls one UniFi site through the UniFi cloud API (Site Manager and Network
+integration). It alerts when a listed device goes offline or comes back, and
+when the network's subnet drifts from the one you expect. It never changes
+UniFi.
 
-November 2026: Keepwatch experienced persistent HTTP 403
-responses from the UniFi API. Device and LAN observations
-became stale.
+| | |
+|---|---|
+| Unit | `keepwatch-unifi.service` (a long-running service); `keepwatch-unifi-init.service` captures the first baseline |
+| Runs as | `keepwatch` |
+| Configuration | `/etc/keepwatch/unifi.json` (example: `config/unifi.example.json`) and `/etc/keepwatch/unifi.env` (example: `config/unifi.env.example`) |
+| State | `/var/lib/keepwatch-unifi` |
+| Installed by | `scripts/install.py --unifi-config ./unifi.json` |
 
-## Findings
+## Configure
 
-- The original API key failed Site Manager API access.
-- A newly generated key restored Site Manager access.
-- Network integration requests initially returned:
-  forbidden: host not found.
-- Host discovery revealed that the cloud console identifier
-  had changed.
-- The existing Network site identifier remained valid.
-- The new key and current host ID successfully returned
-  the expected device and network inventories.
+1. **`unifi.json`.** `expected_subnet` is your LAN's network address in CIDR
+   form, `network_id` the UniFi network's ID, and `devices` maps each device ID
+   to the name used in alerts. Keep the names stable: saved observations and
+   alert state are keyed by them.
+2. **`unifi.env`**, owned `root:root`, mode `0600`:
+   - `UNIFI_API_KEY`: an API key from UniFi Site Manager;
+   - `UNIFI_CONSOLE_ID`: the console's host ID, as listed by `GET /v1/hosts`;
+   - `UNIFI_SITE_ID`: the Network site ID.
 
-The underlying reason for the cloud identifier change
-and original key failure remains unconfirmed.
+   `scripts/validate-unifi-env.py` checks the file's format without
+   contacting UniFi.
 
-## Configuration
+## First baseline and start
 
-The following variables are required:
+```bash
+sudo systemctl start keepwatch-unifi-init.service && \
+  sudo systemctl enable --now keepwatch-unifi.service
+```
 
-- UNIFI_API_KEY
-- UNIFI_CONSOLE_ID
-- UNIFI_SITE_ID
+The first command contacts UniFi and sends a baseline message to Telegram.
+It refuses to replace saved state, so it is safe to run only once. The
+monitor needs a baseline and won't start without one. Never re-run `--init`
+on a working install just to clear an alert: it would replace the baseline
+that drift is measured against.
 
-Store them in /etc/keepwatch/unifi.env with root:root
-ownership and permission 0600.
+```bash
+sudo keepwatch unifi
+```
 
-## Recovery procedure
+## When polling fails
 
-1. Confirm console accessibility in UniFi Site Manager.
-2. Validate API key access to GET /v1/hosts.
-3. Compare the registered host ID with the configured ID.
-4. Validate Network site discovery.
-5. Validate device and network inventory endpoints.
-6. Back up the existing credential file.
-7. Update credentials and identifiers securely.
-8. Restore the SELinux context.
-9. Restart only keepwatch-unifi.service.
-10. Allow the existing API backoff interval to expire.
-11. Confirm successful polling and fresh observations.
+UniFi can start returning HTTP 403 or "host not found". A known cause is that
+the console's host ID changed, or the API key stopped working for Site
+Manager. To recover:
 
-## Acceptance criteria
+1. Check that the console is reachable in UniFi Site Manager.
+2. Check that the API key can list hosts (`GET /v1/hosts`), and compare the
+   host ID with `UNIFI_CONSOLE_ID`.
+3. Check that the site and its device and network lists are returned.
+4. Keep a copy of `unifi.env`, then update the key or IDs. Keep the file
+   `root:root 0600`, and run `restorecon` on it on SELinux hosts.
+5. Restart only `keepwatch-unifi.service`, and let the existing API backoff
+   run out. Keepwatch respects `Retry-After`.
+6. Confirm that `keepwatch unifi` shows a successful poll, a failure streak
+   of zero and the expected devices.
 
-- Latest polling result is SUCCESS.
-- API failure streak is zero.
-- Expected device inventory is present.
-- Network configuration is refreshed.
-- Existing LAN baseline remains unchanged.
-- Consolidated reporting reflects current observations.
+Keep the existing baseline. Never adopt a newly discovered host
+automatically, and never put the API key in logs or Git.
 
-## Safety constraints
+## Turn it off
 
-Do not expose API keys in logs or GitHub.
-Do not delete monitoring state.
-Do not run --init against an existing installation.
-Do not automatically adopt a newly discovered host.
-Preserve the approved LAN drift-detection baseline.
-Respect Retry-After and existing API backoff.
-
-Before deploying the release that externalizes UniFi IDs, create or update
-`/etc/keepwatch/unifi.json` from `config/unifi.example.json`. Set
-`expected_subnet` to the approved canonical CIDR, `network_id` to the existing
-network UUID, and `devices` to the existing device UUID-to-name mapping.
-Preserve the device names because the monitor uses them as keys in saved
-observations and alert state. Keep the file root-owned and writable only by
-root. The monitor reads these settings at startup. Existing installations
-continue comparing against their saved baseline. Run `--init` only for a
-fresh installation.
-
-## Rollback
-
-Restore the previous Python source and environment file
-as a matching pair, then restart keepwatch-unifi.service.
-Retain runtime monitoring state.
-
-Rollback restores the previous implementation but
-does not resolve revoked or obsolete API access.
-
-## Future enhancements
-
-- Explicit classification of host-not-found errors.
-- Controlled host discovery and mismatch alerts.
-- Configuration validation before deployment.
-- Improved persistent API failure reporting.
-
-## RC5 reporting rollback compatibility
-
-Reporting rollback must preserve the RC4 UniFi monitor
-and its working environment configuration.
-
-The RC4 monitor has no dependency on the consolidated
-aggregation or reporting modules.
-
-The RC5 installer validates the configuration before
-changing running services.
-
-Never run the reporting rollback solely to recover
-UniFi API connectivity.
-
-The underlying reason for the original console ID
-change remains unconfirmed.
+```bash
+sudo systemctl disable --now keepwatch-unifi.service
+```

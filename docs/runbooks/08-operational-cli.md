@@ -1,74 +1,55 @@
-# Keepwatch Operational CLI
+# The `keepwatch` command
 
-## Purpose
+A read-only view of what Keepwatch has saved and of its systemd units. It
+doesn't change monitoring state, send alerts, rotate credentials or restart
+anything.
 
-keepwatch provides read-only access to persisted Keepwatch
-monitoring observations and systemd service status.
+```bash
+sudo /usr/local/bin/keepwatch status
+```
 
-It does not modify monitoring state, deliver notifications,
-rotate credentials or execute recovery operations.
+## Commands
 
-## Production invocation
-
-    sudo /usr/local/bin/keepwatch status
-
-## Command reference
-
-| Command | Purpose |
+| Command | Shows |
 |---|---|
-| status | Monitored units, host and notification queues |
-| health | Latest service reachability |
-| security | Persisted resource incidents and 24h metrics |
-| traffic | Persisted traffic incidents and 24h counts |
-| auth | Historical SSH and Authentik observations |
-| unifi | Latest device inventory and LAN baseline |
-| backup | Backup and logrotate assessments |
-| report | Read-only daily report preview |
-| corrections | Retained report revision metadata |
-| outbox | Notification counts without payloads |
-| credentials | Configured credential lifecycle |
-| doctor | State availability and maintenance diagnostics |
-| version | Installed release metadata |
+| `status` | Monitored units, the host, and alert queues |
+| `health` | The latest HTTPS watchdog results |
+| `security` | Saved resource incidents and 24-hour metrics |
+| `traffic` | Saved traffic incidents and 24-hour counts |
+| `auth` | SSH and Authentik observations, coverage, threat-proposal policy |
+| `unifi` | The latest device list and LAN baseline |
+| `backup` | Backup and log-rotation checks |
+| `bans` | Current firewall and Fail2Ban bans |
+| `report` | A preview of the daily report, without sending it |
+| `corrections` | Details of report corrections kept for review |
+| `outbox` | Queued alert counts, without their contents |
+| `credentials` | Configured credential dates |
+| `geoip-update` | The country-database updater's last result |
+| `doctor` | Whether each module is installed, staged or active, and what's wrong |
+| `version` | The installed version |
 
-## JSON output
+`keepwatch --help` lists every command. Add `--json` for machine-readable
+output, for example `sudo keepwatch status --json`.
 
-    sudo keepwatch status --json
-    sudo keepwatch health --json
-    sudo keepwatch credentials --json
+## Reading the output
 
-## Interpretation
+- Missing or unreadable state is shown as unknown, never as healthy.
+- `UNKNOWN` queue counts are not zero.
+- A delivery status of `sending` left from an earlier run means Keepwatch
+  can't tell whether Telegram got it; `may_duplicate` says so openly.
+  `accepted` is cleaned up on the next run without resending.
+- Saved incidents are what the monitors recorded, not a live check.
+- An inactive oneshot service is normal between timer runs.
+- Partial coverage can undercount events.
+- Backup checks don't prove a backup can be restored.
+- Credential dates are what you configured, not a check that a token works.
+- A report preview is rebuilt now; it isn't a copy of a message already sent.
 
-- Missing or unreadable state is not a healthy observation.
-- UNKNOWN queue counts are not zero.
-- Delivery status `sending` from a previous run means acknowledgement may be
-  ambiguous. `may_duplicate` is explicit and does not expose message contents.
-- Delivery status `accepted` is cleaned up without resending on the next run.
-- Persisted incidents are not live probes.
-- Inactive oneshot services may be operating normally.
-- Partial historical coverage can undercount events.
-- Backup assessment does not verify restorability.
-- Configured credential dates do not verify API token validity.
-- Report previews do not reproduce an immutable past message.
+## Security
 
-## Security requirements
-
-Install the executable and Python modules as root-owned
-files that are not writable by unprivileged users.
-
-Use isolated Python execution with trusted module paths.
-
-Do not grant unrestricted passwordless sudo access.
-
-The root and config override arguments are intended for
-development and controlled troubleshooting.
-
-Do not expose keepwatch through a public web endpoint.
-
-## Recovery
-
-keepwatch is separate from the pinned RC8 emergency-recovery CLI.
-It provides no rollback, restart or recovery commands.
-
-Release metadata is installed at `/etc/keepwatch/release.json`; `keepwatch`
-accepts a maximum of 64 KiB and still validates the complete record. Update the
-deployment and recovery inventory before production installation.
+The installer puts the command and its modules in root-owned files that other
+users can't write. Don't give unrestricted passwordless `sudo` just to run it,
+and never expose it through a web endpoint. For a web view, use
+`keepwatch-portal`. The `--root` and `--config` options are for
+development and troubleshooting (`--root` defaults to `/var/lib`, `--config`
+to `/etc/keepwatch`).

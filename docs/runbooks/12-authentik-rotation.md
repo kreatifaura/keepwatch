@@ -1,14 +1,17 @@
-# Authentik monitoring token rotation (Phase 1, operator-run)
+# Authentik monitoring token rotation
 
 Rotates the key of `keepwatch-audit-token`, the token Keepwatch's Auth
-monitor uses to read Authentik's event log. Design and evidence are in
-`docs/authentik-rotation-contract.md`. The script is
-`scripts/authentik-rotate.py`. It is an operator tool, not part of the
-Keepwatch release, and it runs only when you run it.
+monitor uses to read Authentik's event log, using
+`scripts/authentik-rotate.py`. You run it by hand; nothing here runs on a
+schedule. (`systemd/` also has units for scheduled rotation. The installer
+doesn't install them, and this runbook doesn't cover them yet.)
+
+It was tested against Authentik 2026.8.6. Run `plan` first on other
+versions: it checks everything and changes nothing.
 
 ## How it works
 
-Authentik 2026.8.6 lets a token's **own user** reset its key; no other
+Authentik lets a token's **own user** reset its key; no other
 non-superuser account can. The script uses the current key to set a random
 new one, checks the new key reads events, then replaces only the
 `AUTHENTIK_TOKEN=` line of `/etc/keepwatch/authentik.env`. It also updates
@@ -27,7 +30,9 @@ new one, checks the new key reads events, then replaces only the
 
 ## One-time setup in the Authentik admin
 
-Separate approval. It grants exactly one permission, on exactly one token.
+It grants exactly one permission, on exactly one token. The script expects
+the monitoring token to be named `keepwatch-audit-token`, owned by the
+Authentik user `keepwatch`.
 
 1. **Directory → Roles → Create.** Name it `Keepwatch Token Key`.
 2. **Directory → Tokens and App passwords.** On the
@@ -36,17 +41,14 @@ Separate approval. It grants exactly one permission, on exactly one token.
    "Set a token's key". Save.
 3. Open the role (**Directory → Roles → Keepwatch Token Key**). Add the
    user `keepwatch` on its **Users** tab. Assign it directly, not through
-   a group: the rehearsal proved the direct assignment.
+   a group; direct assignment is the tested setup.
 4. Do **not** grant "View token's key", "Can change Token" or "Can delete
    Token", and do not touch the two `ak-outpost-…` tokens.
 
 ## Rotate
 
-Copy the script to the host from the Mac:
-
-```bash
-scp ~/Documents/GitHub/personal/keepwatch/scripts/authentik-rotate.py pangolin:~/
-```
+Copy `scripts/authentik-rotate.py` from your clone of this repository to
+your home directory on the monitored host.
 
 On the host, check first. This only reads and changes nothing; it should end
 with `NEXT: rotate is ready`:

@@ -1,115 +1,115 @@
-# Traffic monitoring v1.2.0
+# Traffic monitoring
 
-Requires v1.1.0 security.py. No automatic blocking. Run Mac commands in ~/Documents/GitHub/Personal/keepwatch. Import files without deleting existing content. Run `python3 -m unittest discover -s tests -v` in repository. On OCI run tests with `PYTHONPATH=/opt/keepwatch python3 -m unittest discover -s tests -v`.
+Reads a Traefik JSON access log and alerts on request rate, requests per
+client, 4xx, 5xx and 429 (rate-limited) responses, the log's size, and gaps in
+coverage. It never blocks anything.
 
-## Install on OCI
+| | |
+|---|---|
+| Unit | `keepwatch-traffic.service`, run by `keepwatch-traffic.timer` 30 seconds after each run ends |
+| Runs as | `keepwatch` |
+| Configuration | `/etc/keepwatch/traffic.json` (example: `config/traffic.example.json`) |
+| State | `/var/lib/keepwatch-traffic` |
+| Optional rotation | `keepwatch-logrotate.timer`, `/etc/keepwatch/traefik-logrotate.conf` |
+| Installed by | `scripts/install.py --traffic-log <path>` (add `--rotate-traefik-container <name>` for rotation) |
+
+## 1. Turn on Traefik's access log
+
+Keepwatch needs only a few fields. Add the `accessLog` block from
+`config/traefik-access.example.yml` to Traefik's static configuration, at the
+top level. Check first that there is no `accessLog` key already. The example
+writes to `/var/log/traefik/access.json` inside the container. Mount that
+directory to a host path, and pass the host path to the installer as
+`--traffic-log`.
+
+Before restarting Traefik, create the log file so the `keepwatch` group can
+read it, then restart and check that Traefik logs to it:
 
 ```bash
-sudo bash scripts/install-traffic.sh
+sudo install -o root -g keepwatch -m 0640 /dev/null /srv/traefik/logs/access.json
 ```
 
-## Activate logging (maintenance window)
+Replace `/srv/traefik/logs/access.json` with your path. On SELinux hosts, also
+run `sudo restorecon` on the file. Then confirm the service account can read
+it:
 
 ```bash
-cd /opt/pangolin
-sudo cp -a config/traefik/traefik_config.yml config/traefik/traefik_config.yml.before-traffic-activation
-sudo test ! -e config/traefik/logs/access.json
-sudo install -o root -g keepwatch -m 0640 /dev/null config/traefik/logs/access.json
-sudo restorecon config/traefik/logs/access.json
+sudo -u keepwatch test -r /srv/traefik/logs/access.json && echo readable
 ```
 
-Inspect the existing YAML and ensure no accessLog key exists. Append the supplied top-level config/traefik-access.example.yml from the extracted package:
+## 2. Rotation (optional)
+
+With `--rotate-traefik-container`, the installer writes
+`/etc/keepwatch/traefik-logrotate.conf` for your log path. It rotates at
+25 MB, keeps four old files, and signals the container with `USR1` so Traefik
+reopens the file. Leave it off if another tool already rotates the log.
+
+Dry-run it, then enable it:
 
 ```bash
-{ printf '\n'; cat ~/keepwatch-v1.2.0/config/traefik-access.example.yml; } | sudo tee -a /opt/pangolin/config/traefik/traefik_config.yml >/dev/null
-sudo docker restart traefik
-sudo docker logs --tail 40 traefik
+sudo logrotate -d -s /var/lib/keepwatch-logrotate/status /etc/keepwatch/traefik-logrotate.conf
+```
+
+```bash
 sudo systemctl enable --now keepwatch-logrotate.timer
 ```
 
-Check external application connectivity. Generate HTTPS requests; check log size and permissions without printing raw IP addresses.
+## 3. Enable and check
 
-```bash
-curl -sS -o /dev/null -w '%{http_code}\n' https://app.example.com/
-sudo stat -c '%a %U %G %s' /opt/pangolin/config/traefik/logs/access.json
-sudo -u keepwatch test -r /opt/pangolin/config/traefik/logs/access.json
-sudo systemctl start keepwatch-traffic.service
-sudo journalctl -u keepwatch-traffic.service -n 20 --no-pager
-```
-
-Test rotation before enabling monitoring: `sudo logrotate -d -s /var/lib/keepwatch-logrotate/status /etc/keepwatch/traefik-logrotate.conf` (debug only). Run the rotation unit once first to create state directory. Force rotation with `sudo logrotate -f -s /var/lib/keepwatch-logrotate/status /etc/keepwatch/traefik-logrotate.conf` only after stopping rotation timer to avoid races, then generate fresh requests and verify new file grows and monitor can read. Restart rotation timer immediately. If reopening fails, restart Traefik and investigate.
-
-Test Telegram with temporary runtime drop-in as in v1.1.0, substituting keepwatch-traffic and traffic.py. Remove drop-in before enabling timer.
+Send a test alert as described in the
+[security runbook](04-security-monitoring.md#send-a-test-alert), using
+`traffic.py`. Then:
 
 ```bash
 sudo systemctl enable --now keepwatch-traffic.timer
-sudo systemctl start keepwatch-traffic.service
-sleep 70
-sudo journalctl -u keepwatch-traffic.service -n 30 --no-pager
-systemctl list-timers --all | grep keepwatch
 ```
 
-## Rollback
+```bash
+sudo keepwatch traffic
+```
 
-Restore the pre-activation YAML before disabling rotation, and restart Traefik. Verify external connectivity. Then run uninstall-traffic.sh from extracted directory. Logs and config/state retained; never commit production logs. If the backup includes unrelated later changes, reconcile manually instead of overwriting.
+The first run starts at the end of the log; earlier requests are not counted.
 
-## Limitations
+## Limits
 
-Rates are estimates from completed logged requests per sampling interval, not exact rolling windows or live connections. First sample starts at EOF. Older requests and long streams are not reliable flood indicators. Rotation gaps and bounded-reader backlog may lose coverage; only latest uncompressed rotated file is recoverable. 25 MB is a rotation trigger not a hard cap. Rotation unit failures are visible in systemd, not directly sent to Telegram. ClientHost may be a proxy address; do not trust arbitrary forwarded headers. No direct DDoS attribution. IP addresses in raw logs remain personal data.
+- Rates are estimates from completed requests in each sample, not exact
+  rolling windows or live connections. Long-running requests are counted
+  when they finish.
+- A rotation, or a backlog larger than `max_read_bytes`, can leave a gap;
+  the `coverage` metric shows it (0 for no gap, 1 for a gap). Only the newest
+  uncompressed rotated file can be caught up.
+- 25 MB is when rotation starts, not a hard limit on the file.
+- Rotation failures show in systemd, not in Telegram.
+- `ClientHost` may be a proxy's address. Forwarded headers are ignored unless
+  you set up trusted proxies (below).
+- Access logs contain IP addresses, which are personal data.
 
-## Optional trusted-proxy attribution
+## Trusted-proxy attribution (optional)
 
-Forwarded attribution is disabled by default. A null or absent
-`client_attribution` setting uses only Traefik `ClientHost`, even if a forwarded
-field is present in a log record.
-
-Do not enable the policy until the exact immediate proxy networks and Traefik
-header-retention field have been independently reviewed. The configuration is:
+Off by default: with `"client_attribution": null`, only Traefik's
+`ClientHost` is used. If Traefik sits behind your own proxy, you can let
+Keepwatch read the forwarded chain:
 
 ```json
 "client_attribution": {
-  "trusted_proxies": ["CANONICAL_CIDR"],
+  "trusted_proxies": ["198.51.100.0/28"],
   "forwarded_field": "request_X-Forwarded-For",
   "max_hops": 8
 }
 ```
 
-CIDRs must be canonical network addresses. The field name must be an explicit
-Traefik `request_*` access-log field. The immediate `ClientHost` must fall inside
-a trusted CIDR before the forwarded chain is considered. The chain is bounded
-to 1–16 valid IP addresses and is walked from the trusted peer toward the
-client, selecting the closest untrusted address. An untrusted peer,
-invalid/missing chain, or all-trusted chain never supplies a forwarded client:
-the monitor falls back to `ClientHost`, and trusted-peer chain failures mark
-coverage partial.
+Use canonical network addresses for your proxies only, and keep the named
+header in Traefik's access-log fields. The chain is used only when
+`ClientHost` falls inside a trusted network. It is walked from that proxy
+toward the client and gives the nearest untrusted address. Anything invalid
+falls back to `ClientHost` and marks coverage as partial. Never add broad
+private or internet ranges just to make attribution look complete.
 
-Never add broad container, private, or internet CIDRs merely to make attribution
-appear complete. IP addresses remain personal data regardless of attribution.
+## Turn it off
 
-## v1.2.1 compatibility update
+```bash
+sudo systemctl disable --now keepwatch-traffic.timer keepwatch-logrotate.timer
+```
 
-Traefik produces nanosecond timestamps that Python 3.9
-cannot parse directly using datetime.fromisoformat().
-
-The traffic monitor truncates fractional seconds to
-microsecond precision before parsing.
-
-No Traefik restart is required for this Python hotfix.
-
-Validate using:
-
-    python3 -m unittest discover -s tests -v
-
-The coverage metric is a binary gap indicator:
-
-- 0: No processing gap detected.
-- 1: Processing gap or invalid records detected.
-
-Local GitHub repository:
-
-    ~/Documents/GitHub/Personal/keepwatch
-
-OCI Docker Compose project:
-
-    /opt/pangolin
-
+If you added the `accessLog` block only for Keepwatch, remove it and restart
+Traefik.
