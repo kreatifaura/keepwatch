@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Operator-run rotation of Keepwatch's Authentik monitoring token key.
+"""Journaled rotation of Keepwatch's Authentik monitoring token key.
 
 Phase 1 of docs/authentik-rotation-contract.md (approved 2026-11-25). Run as
 root on the monitored host:
@@ -8,6 +8,7 @@ root on the monitored host:
     /usr/bin/python3 -I -B authentik-rotate.py rotate    # type ROTATE
     /usr/bin/python3 -I -B authentik-rotate.py recover   # after an interruption
     /usr/bin/python3 -I -B authentik-rotate.py status    # read-only
+    /usr/bin/python3 -I -B authentik-rotate.py rotate-if-due  # scheduled path
 
 Authentik's tokens API is owner-scoped, so the token rotates itself: the
 current key sets the new key through POST /core/tokens/<id>/set_key/. That
@@ -402,43 +403,80 @@ def finish(api, journal, identifier):
     return 0
 
 
-def rotate(api_factory=Api, identifier=IDENTIFIER, confirmer=confirm):
-    ensure_state()
+def require_closed_journal():
     if load_journal():
         raise Stop("an earlier rotation is open; run recover")
-    _, data, _ = read_config()
+
+
+def rotate_locked(data, api_factory, identifier):
+    """Rotate with the Auth monitor lock held by the caller."""
     api = api_factory(events_url(data))
     _, current, _ = read_env()
     if api.probe(current) is not True:
         raise Stop("the current key does not read events; nothing changed")
-    confirmer("ROTATE", "Rotate the key of " + identifier + "?")
     new_key = secrets.token_urlsafe(48)
+    journal = write_journal({
+        "schema": 1, "transaction_id": uuid.uuid4().hex, "phase": "INTENT",
+        "identifier": identifier, "old_key_sha256": sha256(current),
+        "new_key": new_key, "new_key_sha256": sha256(new_key),
+        "started_at": now()})
+    status = api.set_key(current, identifier, new_key)
+    if status == 204:
+        journal = write_journal(dict(journal, phase="KEY_SET"))
+    elif status in (400, 401, 403, 404):
+        close_journal(journal, "ABORTED: set_key refused (%s)" % status)
+        raise Stop("Authentik refused set_key (%s); the key is unchanged. "
+                   "Check the token's Set a token's key permission." % status)
+    # Unknown status: finish() works out whether the change landed.
+    return finish(api, journal, identifier)
+
+
+def rotate(api_factory=Api, identifier=IDENTIFIER, confirmer=confirm):
+    ensure_state()
+    require_closed_journal()
+    config_before, _, _ = read_config()
+    key_before = read_env()[1]
+    confirmer("ROTATE", "Rotate the key of " + identifier + "?")
     with AuthLock():
-        journal = write_journal({
-            "schema": 1, "transaction_id": uuid.uuid4().hex, "phase": "INTENT",
-            "identifier": identifier, "old_key_sha256": sha256(current),
-            "new_key": new_key, "new_key_sha256": sha256(new_key),
-            "started_at": now()})
-        status = api.set_key(current, identifier, new_key)
-        if status == 204:
-            journal = write_journal(dict(journal, phase="KEY_SET"))
-        elif status in (400, 401, 403, 404):
-            close_journal(journal, "ABORTED: set_key refused (%s)" % status)
-            raise Stop("Authentik refused set_key (%s); the key is unchanged. "
-                       "Check the token's Set a token's key permission." % status)
-        # Unknown status: finish() works out whether the change landed.
-        return finish(api, journal, identifier)
+        require_closed_journal()
+        config_after, data, _ = read_config()
+        if config_before != config_after or key_before != read_env()[1]:
+            raise Stop("rotation inputs changed after confirmation; run plan again")
+        return rotate_locked(data, api_factory, identifier)
+
+
+def rotate_if_due(api_factory=Api, identifier=IDENTIFIER):
+    ensure_state()
+    with AuthLock():
+        require_closed_journal()
+        text, data, _ = read_config()
+        today = dt.datetime.fromtimestamp(now(), SGT).date()
+        try:
+            interval = data["token_rotation_days"]
+            last = dt.date.fromisoformat(data["token_last_rotated"])
+            dates = ROTATED.findall(text)
+            # Confirm the date can be safely replaced before changing the key.
+            if (type(interval) is not int or not 1 <= interval <= 365
+                    or last > today or len(dates) != 1 or dates[0][1] != last.isoformat()):
+                raise ValueError("invalid rotation schedule")
+            due = last + dt.timedelta(days=interval)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            raise Stop("auth.json must contain a valid scheduled rotation date and interval") from None
+        if today < due:
+            print("NOT DUE:", due.isoformat())
+            return 0
+        return rotate_locked(data, api_factory, identifier)
 
 
 def recover(api_factory=Api, identifier=IDENTIFIER):
     ensure_state()
-    journal = load_journal()
-    if not journal:
-        print("no open rotation; nothing to recover")
-        return 0
-    _, data, _ = read_config()
-    api = api_factory(events_url(data))
     with AuthLock():
+        journal = load_journal()
+        if not journal:
+            print("no open rotation; nothing to recover")
+            return 0
+        _, data, _ = read_config()
+        api = api_factory(events_url(data))
         return finish(api, journal, identifier)
 
 
@@ -458,14 +496,14 @@ def status():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("command", choices=("plan", "rotate", "recover", "status"))
+    parser.add_argument("command", choices=("plan", "rotate", "rotate-if-due", "recover", "status"))
     args = parser.parse_args(argv)
     if os.geteuid() != 0:
         print("STOP: run as root")
         return 2
     try:
         return {"plan": plan, "rotate": rotate, "recover": recover,
-                "status": status}[args.command]()
+                "rotate-if-due": rotate_if_due, "status": status}[args.command]()
     except Stop as error:
         print("STOP: " + str(error))
         return 1

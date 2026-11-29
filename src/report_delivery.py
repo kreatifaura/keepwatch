@@ -79,7 +79,7 @@ def run(now, root=ROOT, source=Path('/var/lib'), test=False):
             and len(s['outbox']) < 7
         ):
             history = daily_report.historical_snapshot(
-                source, end - aggregates.DAY, now
+                source, aggregates.shift_boundary(end, -1), now
             )
 
             msg = daily_report.render(

@@ -12,10 +12,9 @@ import subprocess
 import sys
 import tarfile
 import security
+import notifications
 
-os.umask(0o077)
 UTC = dt.timezone.utc
-SGT = dt.timezone(dt.timedelta(hours=8), "SGT")
 MOUNT = Path("/mnt/roms")
 ROOT = MOUNT / "keepwatch-backups"
 STATE = Path("/var/lib/keepwatch-backup/state.json")
@@ -23,6 +22,11 @@ TARGETS = {
     "authentik": "authentik-postgresql-1",
     "pangolin": "postgres",
 }
+SOURCES = {
+    "authentik": (Path("/opt/authentik"), "tree"),
+    "pangolin": (Path("/opt/pangolin"), "pangolin"),
+}
+CONFIG = Path("/etc/keepwatch/backup.json")
 MAX_MANIFEST = 1024 * 1024
 MAX_BACKUP_FILES = 1000
 
@@ -50,8 +54,8 @@ def unique_object(pairs):
     return result
 
 
-def read_regular(path, limit):
-    flags = os.O_RDONLY | os.O_NOFOLLOW
+def read_regular(path, limit, *, root_owned=False):
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
     if hasattr(os, "O_CLOEXEC"):
         flags |= os.O_CLOEXEC
     fd = os.open(path, flags)
@@ -61,6 +65,7 @@ def read_regular(path, limit):
             not stat.S_ISREG(before.st_mode)
             or before.st_nlink != 1
             or not 0 < before.st_size <= limit
+            or (root_owned and (before.st_uid != 0 or before.st_mode & 0o022))
         ):
             raise ValueError("Unsafe backup file")
         raw = source.read(limit + 1)
@@ -73,6 +78,64 @@ def read_regular(path, limit):
     ):
         raise ValueError("Backup file changed during read")
     return raw
+
+
+def config_path(value):
+    if not isinstance(value, str):
+        raise ValueError("Backup paths must be absolute")
+    path = Path(value)
+    if (not path.is_absolute() or path.anchor != "/" or path == path.parent
+            or ".." in path.parts or str(path) != value or not value.isprintable()):
+        raise ValueError("Backup paths must be absolute and canonical")
+    return path
+
+
+def load_settings(path):
+    return parse_settings(read_regular(path, 16384, root_owned=True))
+
+
+def parse_settings(raw):
+    data = json.loads(raw, object_pairs_hook=unique_object)
+    if not isinstance(data, dict) or set(data) != {"mount", "destination", "targets"}:
+        raise ValueError("Invalid backup settings")
+    mount = config_path(data["mount"])
+    destination = config_path(data["destination"])
+    if destination.parent != mount:
+        raise ValueError("Backup destination must be a direct child of its mount")
+    targets = data["targets"]
+    if not isinstance(targets, dict) or not 0 < len(targets) <= 16:
+        raise ValueError("Configure between one and sixteen backup targets")
+    containers, sources = {}, {}
+    for label, target in targets.items():
+        if (not re.fullmatch(r"[a-z][a-z0-9-]{0,47}", label)
+                or not isinstance(target, dict)
+                or set(target) != {"container", "path", "layout"}):
+            raise ValueError("Invalid backup target")
+        container = target["container"]
+        layout = target["layout"]
+        source = config_path(target["path"])
+        if (not isinstance(container, str)
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", container)
+                or layout not in ("tree", "pangolin")
+                or source == destination or source in destination.parents
+                or destination in source.parents):
+            raise ValueError("Invalid backup target configuration")
+        containers[label] = container
+        sources[label] = (source, layout)
+    return mount, destination, containers, sources
+
+
+def validate_destination(mount, destination):
+    for path in (*reversed(mount.parents), mount, destination):
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            if path == destination:
+                return
+            raise
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != 0
+                or info.st_mode & 0o022):
+            raise ValueError("Unsafe backup destination path")
 
 
 def valid_digest(value):
@@ -207,7 +270,7 @@ def save(s):
     os.replace(temporary, STATE)
 
 def queue(s, message):
-    timestamp = utc().astimezone(SGT).strftime("%Y-%m-%d %H:%M:%S SGT")
+    timestamp = notifications.timestamp(utc().timestamp())
     s["outbox"].append((message + "\n\n" + timestamp)[:3900])
 
 def incident(s, key, bad, detail):
@@ -404,7 +467,7 @@ def stream_encrypted(producer, destination, recipients, validator=None):
 
 def create_backup():
     if not os.path.ismount(MOUNT):
-        raise RuntimeError("/mnt/roms is not mounted")
+        raise RuntimeError(str(MOUNT) + " is not mounted")
     if shutil.disk_usage(MOUNT).free < 5 * 1024**3:
         raise RuntimeError("Backup volume has less than 5 GiB free")
     try:
@@ -423,7 +486,7 @@ def create_backup():
         "format": FORMAT_ENCRYPTED,
         "encryption": {"tool": "age", "recipients": recipients},
         "started_utc": timestamp,
-        "scope": "Authentik and Pangolin PostgreSQL plus configuration",
+        "scope": "PostgreSQL and configuration for " + ", ".join(TARGETS),
         "databases": [],
         "containers": [],
         "files": {},
@@ -478,28 +541,12 @@ def create_backup():
                 "application": label, "database": name, "file": filename,
             })
 
-    def filter_logs(member):
-        prefix = "pangolin/config/traefik/logs"
-        if member.name == prefix or member.name.startswith(prefix + "/"):
-            return None
-        return member
-
     filename = "application-config.tar.gz.age"
     output = AgeOutput(staging / filename, recipients)
     try:
         with tarfile.open(fileobj=output, mode="w|gz") as archive:
-            archive.add("/opt/authentik", arcname="authentik")
-            archive.add(
-                "/opt/pangolin/config", arcname="pangolin/config",
-                filter=filter_logs,
-            )
-            for path in sorted(Path("/opt/pangolin").iterdir()):
-                if path.is_file() and (
-                    path.suffix in (".yml", ".yaml")
-                    or path.name == ".env"
-                    or path.name.startswith(".env.")
-                ):
-                    archive.add(str(path), arcname="pangolin/" + path.name)
+            for label, (source, layout) in SOURCES.items():
+                add_config_tree(archive, label, source, layout)
     except BaseException:
         output.abort()
         raise
@@ -523,6 +570,28 @@ def create_backup():
     validate_backup(completed)
     print("BACKUP SUCCESS:", completed, flush=True)
     return str(completed)
+
+
+def add_config_tree(archive, label, source, layout):
+    if layout == "tree":
+        archive.add(source, arcname=label)
+        return
+
+    prefix = label + "/config/traefik/logs"
+
+    def filter_logs(member):
+        if member.name == prefix or member.name.startswith(prefix + "/"):
+            return None
+        return member
+
+    archive.add(source / "config", arcname=label + "/config", filter=filter_logs)
+    for path in sorted(source.iterdir()):
+        if path.is_file() and (
+            path.suffix in (".yml", ".yaml")
+            or path.name == ".env"
+            or path.name.startswith(".env.")
+        ):
+            archive.add(path, arcname=label + "/" + path.name)
 
 
 def backup_started(name):
@@ -582,7 +651,7 @@ def latest_backup():
 def assess(s, report=False):
     mounted = os.path.ismount(MOUNT)
     incident(s, "Backup volume unavailable", not mounted,
-             "/mnt/roms must be mounted before backup jobs can run.")
+             str(MOUNT) + " must be mounted before backup jobs can run.")
 
     latest = latest_backup() if mounted else None
     age = (utc() - latest[0]).total_seconds() / 3600 if latest else None
@@ -624,7 +693,7 @@ def assess(s, report=False):
             "📋 Backup Keepwatch — daily report\n"
             "Scope: local Authentik and Pangolin application backups\n"
             "Last completion: "
-            + (latest[0].astimezone(SGT).strftime("%Y-%m-%d %H:%M SGT")
+            + (latest[0].astimezone(notifications.display_timezone()).strftime("%Y-%m-%d %H:%M %Z")
                if latest else "UNKNOWN")
             + "\nBackup age: "
             + (f"{age:.1f} hours" if age is not None else "UNKNOWN")
@@ -634,6 +703,8 @@ def assess(s, report=False):
         )
 
 def main():
+    global MOUNT, ROOT, TARGETS, SOURCES
+    os.umask(0o077)
     action = sys.argv[1] if len(sys.argv) > 1 else "check"
     if action not in ("backup", "check", "report"):
         raise SystemExit("Use backup, check or report")
@@ -643,6 +714,21 @@ def main():
     except BlockingIOError:
         print("Another backup task is running; skipping this invocation.")
         return
+
+    try:
+        settings = load_settings(CONFIG)
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as exc:
+        raise SystemExit("Invalid backup.json: " + type(exc).__name__) from None
+    else:
+        mount, destination, _, _ = settings
+        if os.path.ismount(mount):
+            try:
+                validate_destination(mount, destination)
+            except (OSError, ValueError):
+                raise SystemExit("Unsafe configured backup destination") from None
+        MOUNT, ROOT, TARGETS, SOURCES = settings
 
     s = json.loads(STATE.read_text()) if STATE.exists() else {
         "outbox": [], "incidents": {},

@@ -1,9 +1,16 @@
 """Common plain-text notification formatting."""
 
 import datetime as dt
+import json
 import math
+import os
+from pathlib import Path
+import stat
+from functools import lru_cache
+from zoneinfo import ZoneInfo
 
 SGT = dt.timezone(dt.timedelta(hours=8), "SGT")
+STANDALONE_CONFIG = Path("/etc/keepwatch/standalone.json")
 
 LEVELS = {
     "warning": ("⚠️", "WARNING"),
@@ -37,10 +44,40 @@ TRAFFIC_METRICS = {
 }
 
 
+@lru_cache(maxsize=1)
+def display_timezone():
+    try:
+        fd = os.open(STANDALONE_CONFIG, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return SGT
+    with os.fdopen(fd, "rb") as config:
+        info = os.fstat(config.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0
+                or info.st_mode & 0o022 or info.st_nlink != 1
+                or not 0 < info.st_size <= 4096):
+            raise ValueError("Unsafe standalone profile")
+        raw = config.read(4097)
+        if len(raw) != info.st_size:
+            raise ValueError("Standalone profile changed while reading")
+    data = json.loads(raw)
+    if (not isinstance(data, dict) or type(data.get("schema")) is not int
+            or data["schema"] != 1 or data.get("profile") != "host-monitoring"):
+        raise ValueError("Invalid standalone profile")
+    if "timezone" not in data:
+        return SGT
+    name = data["timezone"]
+    if not isinstance(name, str):
+        raise ValueError("Invalid display time zone")
+    try:
+        return ZoneInfo(name)
+    except KeyError:
+        raise ValueError("Unknown display time zone") from None
+
+
 def timestamp(epoch):
-    return dt.datetime.fromtimestamp(
-        epoch, SGT
-    ).strftime("%Y-%m-%d %H:%M:%S SGT")
+    return dt.datetime.fromtimestamp(epoch, display_timezone()).strftime(
+        "%Y-%m-%d %H:%M:%S %Z"
+    )
 
 
 def format_value(value, unit=""):

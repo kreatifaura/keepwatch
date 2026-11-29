@@ -79,9 +79,9 @@ def prune(state, now):
 
     eligible = [
         key for key in windows
-        if key.isdigit()
-        and int(key) % aggregates.DAY == 0
+        if 0 < len(key) <= 12 and key.isascii() and key.isdigit()
         and 0 <= now - int(key) <= HORIZON
+        and aggregates.is_boundary(int(key))
     ]
 
     keep = set(
@@ -243,7 +243,7 @@ def message(end, revision, findings, now):
         notifications.timestamp(now),
         "",
         "Reporting window:",
-        notifications.timestamp(end - aggregates.DAY),
+        notifications.timestamp(aggregates.shift_boundary(end, -1)),
         "to " + notifications.timestamp(end),
         "",
         f"Revision {revision}",
@@ -283,7 +283,7 @@ def assess(state, root, now, fit):
         end = int(key)
 
         current = daily_report.historical_snapshot(
-            root, end - aggregates.DAY, now
+            root, aggregates.shift_boundary(end, -1), now
         )
 
         revised, findings = reconcile(

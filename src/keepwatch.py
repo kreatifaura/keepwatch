@@ -566,7 +566,7 @@ def history_view(root, now):
     end = aggregates.boundary(now)
 
     return daily_report.historical_snapshot(
-        root, end - aggregates.DAY, now
+        root, aggregates.shift_boundary(end, -1), now
     )
 
 
@@ -619,7 +619,7 @@ def corrections_view(root):
 
         end = int(key)
 
-        if end % aggregates.DAY:
+        if not aggregates.is_boundary(end):
             continue
 
         item = mapping(value)
@@ -674,7 +674,7 @@ def credentials_view(config, now):
         return result
 
     today = dt.datetime.fromtimestamp(
-        now, aggregates.SGT
+        now, notifications.display_timezone()
     ).date()
 
     try:
@@ -918,7 +918,15 @@ def doctor_view(root, config, now):
     profile_status, profile = read_json(config / "standalone.json", 4096)
     if profile_status != "MISSING":
         if (profile_status != "AVAILABLE" or type(profile.get("schema")) is not int
-                or profile != {"schema": 1, "profile": "host-monitoring"}):
+                or profile["schema"] != 1 or profile.get("profile") != "host-monitoring"
+                or set(profile) - {"schema", "profile", "timezone", "daily_report",
+                                   "backup", "traffic", "logrotate", "auth", "unifi",
+                                   "watchdog", "bans", "geoip", "portal"}
+                or any(type(profile.get(name, False)) is not bool
+                       for name in ("daily_report", "backup", "traffic", "logrotate",
+                                    "auth", "unifi", "watchdog", "bans", "geoip", "portal"))
+                or (profile.get("logrotate") and not profile.get("traffic"))
+                or not isinstance(profile.get("timezone", "SGT"), str)):
             raise ValueError("Invalid standalone profile")
         service = unit_status("keepwatch-security.service")
         timer = unit_status("keepwatch-security.timer")
@@ -930,14 +938,64 @@ def doctor_view(root, config, now):
             elif (timer.get("ActiveState") == service.get("ActiveState") == "inactive"
                     and state_status == "MISSING"):
                 monitoring = "STAGED"
+        state_files = dict.fromkeys(COMPONENTS, "NOT INSTALLED")
+        state_files["security"] = state_status
+        units = {"keepwatch-security.service": service, "keepwatch-security.timer": timer}
+        if profile.get("daily_report"):
+            state_files["daily-report"] = state(root, "daily-report")[0]
+            for unit in ("keepwatch-daily-report.service", "keepwatch-daily-report.timer"):
+                units[unit] = unit_status(unit)
+        if profile.get("backup"):
+            state_files["backup"] = state(root, "backup")[0]
+            for name in ("backup", "backup-check", "backup-report"):
+                for suffix in (".service", ".timer"):
+                    unit = "keepwatch-" + name + suffix
+                    units[unit] = unit_status(unit)
+        if profile.get("traffic"):
+            state_files["traffic"] = state(root, "traffic")[0]
+            for name in ("traffic", "logrotate"):
+                if profile.get(name):
+                    for suffix in (".service", ".timer"):
+                        unit = "keepwatch-" + name + suffix
+                        units[unit] = unit_status(unit)
+        if profile.get("auth"):
+            state_files["auth"] = state(root, "auth")[0]
+            for name in ("auth", "ssh-collector"):
+                for suffix in (".service", ".timer"):
+                    unit = "keepwatch-" + name + suffix
+                    units[unit] = unit_status(unit)
+        if profile.get("unifi"):
+            state_files["unifi"] = state(root, "unifi")[0]
+            for unit in ("keepwatch-unifi.service", "keepwatch-unifi-init.service"):
+                units[unit] = unit_status(unit)
+        if profile.get("watchdog"):
+            state_files["guardian"] = state(root, "guardian")[0]
+            units["keepwatch.service"] = unit_status("keepwatch.service")
+        for selected, name, filename in (
+            ("bans", "ban-collector", "bans.json"),
+            ("geoip", "geoip-update", "status.json"),
+        ):
+            state_files[name] = "NOT INSTALLED"
+            if profile.get(selected):
+                state_files[name] = read_json(root / ("keepwatch-" + name) / filename)[0]
+                for suffix in (".service", ".timer"):
+                    unit = "keepwatch-" + name + suffix
+                    units[unit] = unit_status(unit)
+        state_files["portal-feed"] = "NOT INSTALLED"
+        if profile.get("portal"):
+            state_files["portal-feed"] = read_json(
+                root / "keepwatch-portal-feed" / "envelope.json"
+            )[0]
+            for name in ("portal-feed", "portal-push"):
+                for suffix in (".service", ".timer"):
+                    unit = "keepwatch-" + name + suffix
+                    units[unit] = unit_status(unit)
         return {
             "profile": profile["profile"],
+            "display_timezone": profile.get("timezone", "SGT"),
             "monitoring": monitoring,
-            "state_files": {
-                name: state_status if name == "security" else "NOT INSTALLED"
-                for name in COMPONENTS
-            },
-            "units": {"keepwatch-security.service": service, "keepwatch-security.timer": timer},
+            "state_files": state_files,
+            "units": units,
             "host": host_status(),
         }
 
@@ -1123,6 +1181,8 @@ def main(argv=None):
         data = collect(
             args.command, args.root, args.config, now
         )
+        if args.json:
+            observed_at = notifications.timestamp(now)
     except (ValueError, TypeError, KeyError,
             AttributeError, OSError, OverflowError):
         if args.json:
@@ -1137,7 +1197,7 @@ def main(argv=None):
     if args.json:
         print(json.dumps({
             "command": args.command,
-            "observed_at": notifications.timestamp(now),
+            "observed_at": observed_at,
             "data": data,
         }, indent=2, ensure_ascii=True, allow_nan=False))
 

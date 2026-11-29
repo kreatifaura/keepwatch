@@ -6,10 +6,12 @@ import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -24,6 +26,49 @@ spec.loader.exec_module(restore)
 
 AGE = shutil.which("age")
 KEYGEN = shutil.which("age-keygen")
+
+
+class TestBackupSettings(unittest.TestCase):
+    def test_uses_configured_mount_destination_and_targets(self):
+        data = {
+            "mount": "/srv/archive",
+            "destination": "/srv/archive/guardian",
+            "targets": {"app": {
+                "container": "test-postgres", "path": "/srv/app", "layout": "tree",
+            }},
+        }
+        with patch.object(backup, "read_regular", return_value=json.dumps(data).encode()) as read:
+            self.assertEqual(backup.load_settings(Path("/etc/backup.json")), (
+                Path("/srv/archive"), Path("/srv/archive/guardian"),
+                {"app": "test-postgres"}, {"app": (Path("/srv/app"), "tree")},
+            ))
+            read.assert_called_once_with(Path("/etc/backup.json"), 16384, root_owned=True)
+        for destination in ("/srv/elsewhere", "/srv/archive/../escape", "/srv/archive"):
+            with self.subTest(destination=destination), patch.object(
+                backup, "read_regular",
+                return_value=json.dumps({**data, "destination": destination}).encode(),
+            ):
+                with self.assertRaises(ValueError):
+                    backup.load_settings(Path("/etc/backup.json"))
+
+    def test_pangolin_archive_layout_keeps_configs_and_excludes_access_logs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "custom"
+            logs = source / "config/traefik/logs"
+            logs.mkdir(parents=True)
+            (logs / "access.json").write_text("log data")
+            (source / "config/settings.yml").write_text("settings")
+            (source / ".env").write_text("EXAMPLE=value")
+            (source / "unrelated.txt").write_text("ignored")
+            output = Path(directory) / "config.tar"
+            with tarfile.open(output, "w") as archive:
+                backup.add_config_tree(archive, "edge", source, "pangolin")
+            with tarfile.open(output) as archive:
+                members = set(archive.getnames())
+            self.assertIn("edge/config/settings.yml", members)
+            self.assertIn("edge/.env", members)
+            self.assertNotIn("edge/config/traefik/logs/access.json", members)
+            self.assertNotIn("edge/unrelated.txt", members)
 
 
 @unittest.skipUnless(AGE and KEYGEN, "needs age and age-keygen")

@@ -229,8 +229,21 @@ and `rotate` and `recover`. The procedure is in
   so every rotation raises Keepwatch's HIGH "Sensitive Authentik security
   event" alert. The runbook tells the operator to expect it.
 
-Phase 2, automatic rotation on a timer, needs new release-inventory entries
-and therefore a Manager release. It is left for Codex.
+Phase 2 adds a root-only `rotate-if-due` entry point. It checks the
+configured date and interval under the Auth monitor lock before making any
+network call. On a due date it uses the existing journaled rotation.
+An open journal requires operator recovery. The candidate systemd timer
+checks daily at 06:15 Singapore time and skips missed activations. The
+service uses the recovery maintenance marker, the existing Auth lock,
+and a root-private state directory. The proposed time keeps it after
+the 01:30 backup and before the 08:00 daily report.
+
+The candidate units passed systemd syntax and calendar checks on
+disposable AlmaLinux. Release Manager integration still needs to accept
+existing Keepwatch inventories and checkpoint timer sets, capture and
+restore the new timer, and drain the rotation service before release
+mutation. Rehearse those paths and run the installed service against a
+disposable Authentik before shipping the units disabled.
 
 ## First production rotation (2026-11-25, 12:09 SGT)
 

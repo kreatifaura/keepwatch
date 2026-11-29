@@ -1,6 +1,9 @@
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[1] / "src")
@@ -24,6 +27,25 @@ class TestNotifications(unittest.TestCase):
             n.timestamp(0),
             "1970-01-01 08:00:00 SGT"
         )
+
+    def test_standalone_timestamp_uses_configured_zone_and_daylight_saving(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile = Path(directory) / "standalone.json"
+            profile.write_text(
+                '{"schema":1,"profile":"host-monitoring","timezone":"America/New_York"}'
+            )
+            info = profile.stat()
+            with patch.object(n, "STANDALONE_CONFIG", profile), patch.object(
+                n.os, "fstat", return_value=SimpleNamespace(
+                    st_uid=0, st_mode=info.st_mode, st_nlink=1, st_size=info.st_size,
+                ),
+            ):
+                n.display_timezone.cache_clear()
+                try:
+                    self.assertEqual(n.timestamp(0), "1969-12-31 19:00:00 EST")
+                    self.assertEqual(n.timestamp(1593561600), "2020-06-30 20:00:00 EDT")
+                finally:
+                    n.display_timezone.cache_clear()
 
     def test_percentage(self):
         self.assertEqual(n.format_value(82.5, "%"), "82.50%")
