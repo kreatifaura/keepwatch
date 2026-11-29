@@ -5,3 +5,12 @@ SECURITY.md
 .github
 .public-owned
 docs/operator-guide.md
+docs/runbooks/04-security-monitoring.md
+docs/runbooks/05-traffic-monitoring.md
+docs/runbooks/06-auth-monitoring.md
+docs/runbooks/06-unifi-api-recovery.md
+docs/runbooks/07-daily-security-report.md
+docs/runbooks/08-operational-cli.md
+docs/runbooks/10-portal-feed.md
+docs/runbooks/11-backup-encryption.md
+docs/runbooks/12-authentik-rotation.md

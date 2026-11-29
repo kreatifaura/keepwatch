@@ -1,140 +1,109 @@
-# Keepwatch Portal Feed
+# Portal feed and ban lists
 
-## Purpose
+## Portal feed
 
-`keepwatch-portal-feed` builds a signed, allowlisted snapshot of Keepwatch's
-persisted observations every 30 s. `keepwatch-portal-push` sends it outbound to the
-Keepwatch Portal on the portal host. Nothing listens on the monitored host, nothing is
-written to Keepwatch state, and proposals in the portal's reply are ignored
-until milestone M3. Contract: `docs/portal-snapshot-contract.md`.
+`keepwatch-portal-feed` builds a signed snapshot of what Keepwatch has saved
+every 30 seconds, from an allowlist of fields. `keepwatch-portal-push` sends
+it outbound to your `keepwatch-portal`. Nothing listens on the monitored
+host, nothing is written to Keepwatch's own state, and anything in the
+portal's reply is ignored. The format is in
+[docs/portal-snapshot-contract.md](../portal-snapshot-contract.md).
 
-| Unit | User | Network | Reads | Writes |
+| Unit | Runs as | Network | Reads | Writes |
 |---|---|---|---|---|
-| `keepwatch-portal-feed` | root, group `keepwatch-portal` | none (`PrivateNetwork`) | Keepwatch state, config, `/proc`, signing key | `/var/lib/keepwatch-portal-feed` |
-| `keepwatch-portal-push` | `keepwatch-portal` | outbound IPv4 only | envelope, push config | nothing |
+| `keepwatch-portal-feed` | root, group `keepwatch-portal` | none (`PrivateNetwork`) | Keepwatch state and config, `/proc`, the signing key | `/var/lib/keepwatch-portal-feed` |
+| `keepwatch-portal-push` | `keepwatch-portal` | outbound IPv4 only | the signed snapshot, push config | nothing |
 
-## Release status
+Installed by `scripts/install.py --portal-host-id <id> --portal-url <url>`.
+The installer creates the `keepwatch-portal` account,
+`/etc/keepwatch/portal-feed.json` (the host ID) and
+`/etc/keepwatch/portal-push.json` (the URL), and leaves both timers disabled.
 
-The source, units and tests are bound into the v1.6.0 release inventory.
-Use the Release Manager on managed hosts. On a fresh host, the
-[standalone installer](fresh-install.md) can stage the feed and push
-account, configuration and units.
+### 1. Create the signing key
 
-The Release Manager treats these four units as an optional, closed lifecycle
-surface. They may be absent before the first v1.6.0 installation. Every release
-transaction stops and disables the portal timers; v1.6.0 installation must
-then prove that all four units are loaded and quiescent and that both timers
-remain disabled. This keeps deployment separate from activation and avoids
-changing the historical recovery checkpoint schema.
-
-Both installed Python modules are root-owned mode `0755`. This keeps
-`portal_push.py` readable and executable by the unprivileged `keepwatch-portal` user
-without granting that account write access to the installed source.
-
-## One-time host preparation (operator, root)
-
-The standalone installer already creates the service account and both JSON
-files. For a standalone install, skip those commands below and complete
-the signing-key setup before activation.
+On the monitored host, as root:
 
 ```bash
-sudo useradd --system --no-create-home --shell /usr/sbin/nologin keepwatch-portal
-sudo install -d -m 0755 -o root -g root /etc/keepwatch
 sudo sh -c 'umask 077 && openssl genpkey -algorithm ed25519 -out /etc/keepwatch/portal-feed.key'
 sudo chmod 0600 /etc/keepwatch/portal-feed.key
 sudo openssl pkey -in /etc/keepwatch/portal-feed.key -pubout
 ```
 
-The last command prints the public key. Put it in Coolify as
-`FEED_PUBLIC_KEY`. The private key never leaves the monitored host.
+The last command prints the public key. Set it as the portal's
+`FEED_PUBLIC_KEY` (see the `keepwatch-portal` README). The private key never
+leaves the host.
 
-```bash
-echo '{"host_id":"example-host"}' | sudo tee /etc/keepwatch/portal-feed.json
-echo '{"url":"https://ingest.example.com:8443/ingest"}' | sudo tee /etc/keepwatch/portal-push.json
-sudo chown root:root /etc/keepwatch/portal-feed.json
-sudo chown root:keepwatch-portal /etc/keepwatch/portal-push.json
-sudo chmod 0644 /etc/keepwatch/portal-feed.json
-sudo chmod 0640 /etc/keepwatch/portal-push.json
-```
-
-## Activation (after the release is installed)
-
-Activation is a separate operator change. Repeat this gate after every
-Keepwatch release transaction because the Release Manager intentionally leaves
-the portal timers disabled.
+### 2. First run, then enable
 
 ```bash
 sudo systemctl start keepwatch-portal-feed.service
-sudo ls -l /var/lib/keepwatch-portal-feed
 sudo systemctl start keepwatch-portal-push.service
 sudo journalctl -u keepwatch-portal-push.service -n 5 --no-pager
 ```
 
-Expect `Keepwatch portal push: accepted seq …`. Then enable the timers:
+Expect `Keepwatch portal push: accepted seq …`. Then:
 
 ```bash
 sudo systemctl enable --now keepwatch-portal-feed.timer keepwatch-portal-push.timer
 ```
 
-## Interpretation
+### If the push fails
 
 - `snapshot stale; not sent`: the feed timer stopped or failed; check
   `journalctl -u keepwatch-portal-feed`.
-- `rejected: HTTP 401 signature` or `unknown_key`: `FEED_PUBLIC_KEY` does not
-  match `/etc/keepwatch/portal-feed.key`.
-- `rejected: HTTP 409 stale`: host clocks differ by more than 120 s; check
-  `chronyc tracking` on both hosts.
-- `rejected: HTTP 403 forbidden`: the portal does not see the monitored host's IP;
-  check `INGEST_ALLOWED_IPS`, the Traefik allowlist, and that the ingest DNS
-  record is not CDN-proxied.
-- `delivery failed`: TLS, DNS or firewall. Run
-  `curl -sS https://ingest.example.com:8443/healthz` from the monitored host.
+- `rejected: HTTP 401 signature` or `unknown_key`: the portal's
+  `FEED_PUBLIC_KEY` doesn't match `/etc/keepwatch/portal-feed.key`.
+- `rejected: HTTP 409 stale`: the two hosts' clocks differ by more than
+  120 seconds; check `chronyc tracking` on both.
+- `rejected: HTTP 403 forbidden`: the portal doesn't see this host's address.
+  Check `INGEST_ALLOWED_IPS`, your proxy's allowlist, and that the ingest DNS
+  record isn't behind a CDN.
+- `delivery failed`: TLS, DNS or a firewall. From the monitored host, run
+  `curl -sS https://ingest.example.com:8443/healthz` with your ingest address.
 
-## Key rotation
+### Rotate the key
 
-Generate a new key (as above, under `umask 077` so it is never readable by
-others) to a temporary path in `/etc/keepwatch`, update `FEED_PUBLIC_KEY` in
-Coolify and redeploy, then move the new key into place with mode `0600`.
-Snapshots signed by the old key are rejected from the redeploy onwards; the
-dead-man watch will alert if the swap takes longer than three minutes.
+Create a new key the same way, under `umask 077`, at a temporary path in
+`/etc/keepwatch`. Update `FEED_PUBLIC_KEY` on the portal, then move the new key
+into place with mode `0600`. Snapshots signed with the old key are rejected
+from then on; the portal's watch alerts you if the swap takes longer than
+three minutes.
 
-## Removal
+### Turn it off
 
 ```bash
 sudo systemctl disable --now keepwatch-portal-feed.timer keepwatch-portal-push.timer
 ```
 
-Keepwatch monitoring and Telegram delivery are unaffected.
+Monitoring and Telegram alerts are unaffected.
 
-## Ban lists (`keepwatch-ban-collector`)
+## Ban lists
 
-`keepwatch-ban-collector` runs every minute as root without IP networking
-(`AF_UNIX`, `AF_NETLINK`, `IPAddressDeny=any`, only `CAP_NET_ADMIN`). It reads:
+`keepwatch-ban-collector` runs every minute as root, with no IP networking
+(only `AF_UNIX` and `AF_NETLINK`, and only `CAP_NET_ADMIN`). It never changes
+a ban. Installed by `scripts/install.py --ban-set <name>`, once for each
+nftables set. It reads:
 
-- **Permanent:** the nftables sets named in
-  `/etc/keepwatch/ban-collector.json` (`{"sets": ["guardian-manual-block"]}`,
-  which is also the default without the file), via `nft -j list set`. If
-  `/etc/firewalld/ipsets/<name>.xml` exists, each entry is marked as persisted
-  or runtime-only.
-- **Temporary:** every Fail2Ban jail, via
-  `fail2ban-client get <jail> banip --with-time` (start, duration, end).
-- **Country:** `/usr/share/GeoIP/GeoLite2-Country.mmdb` via `mmdblookup`, at
-  most 400 new lookups per run, cached until the database build changes. The
-  portal shows the database build date; an old database gives old countries.
+- **Permanent bans:** the nftables sets named in
+  `/etc/keepwatch/ban-collector.json`, for example
+  `{"sets": ["my-blocklist"]}`, via `nft -j list set`. If
+  `/etc/firewalld/ipsets/<name>.xml` exists, each entry is marked as saved or
+  runtime-only. Without the file, the collector reads a set named
+  `guardian-manual-block`.
+- **Temporary bans:** every Fail2Ban jail, via
+  `fail2ban-client get <jail> banip --with-time`.
+- **Countries:** from `/usr/share/GeoIP/GeoLite2-Country.mmdb` via
+  `mmdblookup` if the GeoIP module is installed. It does at most 400 new
+  lookups per run, and caches them until the database changes.
 
-It writes `/var/lib/keepwatch-ban-collector/bans.json` (0640) and never changes a
-ban. `keepwatch bans` shows it; the portal feed sends it as the `bans` view.
-
-Activation, after the release is installed:
+It writes `/var/lib/keepwatch-ban-collector/bans.json`. `keepwatch bans` shows
+it, and the portal feed sends it to the portal.
 
 ```bash
 sudo systemctl start keepwatch-ban-collector.service
-sudo journalctl -u keepwatch-ban-collector.service -n 3 --no-pager
 sudo keepwatch bans
 sudo systemctl enable --now keepwatch-ban-collector.timer
 ```
 
-Expect `Keepwatch ban collector: N permanent, M temporary`. If `permanent` shows
-`UNAVAILABLE`, check `sudo nft -j list sets`; if `temporary` does, check
-`sudo fail2ban-client status`.
-
+If `permanent` shows `UNAVAILABLE`, check `sudo nft -j list sets`; if
+`temporary` does, check `sudo fail2ban-client status`.

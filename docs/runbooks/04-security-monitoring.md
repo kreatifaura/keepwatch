@@ -1,62 +1,75 @@
-# Keepwatch Security v1.1.0
+# Security monitoring
 
-## Scope
-Host CPU, available memory, root filesystem, swap, external interface throughput and error/drop counters. Read-only monitoring, no automatic blocking. HTTP/authentication monitoring and daily security summaries are deferred. Network alerts use a rolling seven-day median with a 256 KiB/s floor and at least 1,000 five-minute samples; this is a heuristic, not DDoS classification.
+Watches the host's CPU, available memory, root filesystem, swap, network
+throughput and interface error and drop counters. It alerts when a value stays
+above its warning or critical level, and again when it recovers. It never
+changes the host.
 
-## Local review (Mac)
-Copy the release files into the feature/security-monitoring branch, preserving existing files. Review the diff and run:
+| | |
+|---|---|
+| Unit | `keepwatch-security.service`, run by `keepwatch-security.timer` 30 seconds after each run ends |
+| Runs as | `keepwatch` |
+| Configuration | `/etc/keepwatch/security.json` (example: `config/security.example.json`) |
+| State | `/var/lib/keepwatch-security` |
+| Installed by | `scripts/install.py`, always |
 
-```bash
-python3 -m unittest discover -s tests -v
-bash -n scripts/install-security.sh
-bash -n scripts/uninstall-security.sh
-```
+## Configuration
 
-## OCI installation
-Extract the reviewed package into a new directory under the opc home directory. From that directory:
+`interface` is the network interface to watch; the installer sets it from
+`--interface`. Each entry under `thresholds` has a `warning` and `critical`
+level, a `recovery` level, and `seconds`, how long a value must stay past a
+level before it alerts. CPU, memory, disk and swap are percentages.
 
-```bash
-python3 -m unittest discover -s tests -v
-sudo bash scripts/install-security.sh
-```
+Network alerts compare current throughput with a rolling seven-day median
+(`rx_ratio`, `tx_ratio`). They need at least 1,000 five-minute samples first,
+so expect no network alerts in the first few days, and they ignore traffic
+below `network_floor_bytes_per_second` (256 KiB/s by default). This is a
+heuristic for unusual traffic, not attack detection.
 
-Installer refuses to overwrite existing program/units, preserves existing config, and leaves timer disabled. On partial installation failure inspect output and paths before retrying. Check /etc/keepwatch/security.json interface and thresholds.
+## Send a test alert
 
-```bash
-sudo systemctl start keepwatch-security.service
-sudo journalctl -u keepwatch-security.service -n 20 --no-pager
-sudo systemctl show keepwatch-security.service -p Result -p ExecMainStatus
-```
-
-Expected: Result=success, ExecMainStatus=0; first sample lacks counter-derived rates. To test Telegram without exposing credentials, create a temporary runtime-only drop-in while timer is disabled:
+With the timer still disabled, add a temporary drop-in that runs the monitor
+once with `--test-alert`, then remove it:
 
 ```bash
 sudo mkdir -p /run/systemd/system/keepwatch-security.service.d
 printf '[Service]\nExecStart=\nExecStart=/usr/bin/python3 /opt/keepwatch/security.py --test-alert\n' | sudo tee /run/systemd/system/keepwatch-security.service.d/90-test.conf >/dev/null
 sudo systemctl daemon-reload
 sudo systemctl start keepwatch-security.service
-sudo journalctl -u keepwatch-security.service -n 20 --no-pager
 sudo rm /run/systemd/system/keepwatch-security.service.d/90-test.conf
 sudo systemctl daemon-reload
 ```
 
-Confirm test notification in the alert chat. If delivery failed, inspect journal and resolve before enabling timer. A successful service exit alone does not guarantee delivery. Pending notifications retry on subsequent runs; at most 100 queued, oldest dropped on overflow; one attempted per run. Duplicate delivery is possible after an interrupted successful send.
+A "TEST ONLY" message should reach your Telegram chat. If it doesn't, read
+`sudo journalctl -u keepwatch-security.service -n 20 --no-pager` and fix that
+before enabling the timer. Files under `/run` disappear at reboot, so a
+forgotten drop-in can't stay.
+
+The same method works for `keepwatch-traffic.service` (`traffic.py
+--test-alert`) and `keepwatch-auth.service` (`auth.py --test-alert`).
+
+## Enable and check
 
 ```bash
 sudo systemctl enable --now keepwatch-security.timer
-sudo systemctl start keepwatch-security.service
-systemctl list-timers --all | grep keepwatch-security
-sudo journalctl -u keepwatch-security.service -n 30 --no-pager
-sudo systemctl is-active keepwatch keepwatch-unifi
-sudo docker ps
 ```
-
-Timer runs 30 seconds after previous completion. Inspect state locally if needed; do not upload state or credentials. Review alert noise after seven days. No daily summary in this release.
-
-## Rollback
 
 ```bash
-sudo bash scripts/uninstall-security.sh
+sudo keepwatch security
 ```
 
-Only new units and code are removed. Configuration and state remain. Existing Keepwatch services are not restarted. Do not delete their directories.
+The first sample has no rates yet, because rates need two readings.
+
+## Delivery
+
+Unsent alerts are kept with the monitor's state and retried on later runs,
+one per run. Up to 100 are queued; beyond that the oldest are dropped. If a
+send is interrupted after Telegram accepted it, the message can arrive twice.
+
+## Turn it off
+
+```bash
+sudo systemctl disable --now keepwatch-security.timer
+```
+
+Configuration and state stay in place.

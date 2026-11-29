@@ -1,41 +1,59 @@
-# RC1 local validation
-Extract to a separate folder (not the repository and not OCI). From keepwatch run `python3 --version`, `python3 -m unittest discover -s tests -v`, and `python3 src/daily_report.py --root /nonexistent`. Expect partial/unknown values. Do not copy files into /opt or stop existing timers. Review changes against v1.3.0 before any merge. Existing test files may prefer /opt/keepwatch on OCI; run locally only. RC1 is an aggregation prototype; the final deployment runbook will follow after integration and coverage tests.
+# Daily report
 
-## RC2 local validation
-Extract separately, run `python3 -m unittest discover -s tests -v` and `python3 src/daily_report.py --root /nonexistent`. No OCI installation. Root feed publisher is a prototype; production wiring and rollout follow in RC3.
+One Telegram summary a day of what every installed module saw: host
+resources, traffic, sign-ins, the HTTPS watchdog, UniFi, bans and backups.
 
-## Reporting operations
+| | |
+|---|---|
+| Unit | `keepwatch-daily-report.service`, run by `keepwatch-daily-report.timer` every two minutes |
+| Runs as | `keepwatch` |
+| State | `/var/lib/keepwatch-daily-report` |
+| Installed by | `scripts/install.py --daily-report` |
 
-Use the Keepwatch release workflow for changes on the managed host. For
-Traefik completion attribution, verify that the static access-log fields
-retain `Duration`. Preview the report as the Keepwatch service user before
-changing its schedule. The backup report timer also checks backup health,
-so keep it available when changing legacy daily report settings.
+## How it works
 
-Report coverage can be partial. Availability and UniFi observations are
-point-in-time checks, and backup checks do not verify restoration.
+The report covers 08:00 to 08:00 in the time zone you chose with
+`--timezone`. The timer checks every two minutes and sends the report once
+the window has closed. Retries resend the queued report rather than build a
+new one. A correction is sent only if late data changes a closed window.
 
-### Production validation — 2026-11-19
+Sections for modules you haven't installed show as partial or unknown.
+That's expected on a minimal install, and the report says so rather than
+showing zeros. Availability and UniFi figures are point-in-time checks.
+Backup figures show that backups ran and passed their checks, not that they
+can be restored.
 
-- Scheduled activation: 08:02 SGT.
-- First consolidated report received: 08:04 SGT.
-- Production outbox empty.
-- Reporting checkpoint correct.
-- All nine Keepwatch timers operational.
-- No failed systemd units.
-- Initial partial reporting coverage expected.
+## Preview and enable
 
-### Full reporting-window acceptance — 2026-11-20
+Preview the report as it stands now, without sending anything:
 
-- The first complete post-activation window covered 2026-11-19 08:00 SGT to
-  2026-11-20 08:00 SGT.
-- The scheduled service completed successfully with exit status zero.
-- All expected report sections were persisted; the report truthfully marked
-  HTTP, SSH, Authentik audit, and host-metric sampling gaps as partial.
-- The daily report and all other monitoring outboxes were empty afterward, and
-  no correction window remained queued.
-- An empty outbox establishes that Telegram accepted the request; it does not
-  provide an independent human-read receipt or exactly-once guarantee.
+```bash
+sudo keepwatch report
+```
 
-Full reporting-window acceptance is complete with the documented coverage and
-delivery-acknowledgement limitations.
+Configure Telegram first, then:
+
+```bash
+sudo systemctl enable --now keepwatch-daily-report.timer
+```
+
+The first report after enabling may be partial, because the window started
+before monitoring did.
+
+## Check delivery
+
+```bash
+sudo keepwatch outbox
+```
+
+An empty queue means Telegram accepted the message. It doesn't prove someone
+read it.
+
+## Turn it off
+
+```bash
+sudo systemctl disable --now keepwatch-daily-report.timer
+```
+
+The backup report (`keepwatch-backup-report.timer`) is separate and also
+runs the backup health check, so leave it on if you use backups.
