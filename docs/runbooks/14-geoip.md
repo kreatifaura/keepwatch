@@ -90,10 +90,26 @@ sudo awk '{print NR": "$1" ("length($2)" chars)"}' /etc/keepwatch/GeoIP.conf
 sudo install -d -o root -g root -m 0755 /usr/share/GeoIP
 ```
 
-Your distribution may already have put old GeoLite2 files there:
-`rpm -qf /usr/share/GeoIP/GeoLite2-Country.mmdb` shows which package. The
-updater replaces them, keeping the previous files so it can restore them if
-an update fails.
+**Remove databases your distribution installed.** The updater only replaces
+a set it published itself: `GeoLite2-Country.mmdb`, `GeoLite2-ASN.mmdb` and
+`keepwatch-provenance.json` together. Anything else there makes it stop with
+`unsafe_state`, without changing anything. RHEL-family systems often ship
+old (2019) GeoLite2 files in packages:
+
+```bash
+sudo ls -la /usr/share/GeoIP; rpm -qf /usr/share/GeoIP/*.mmdb
+```
+
+If they belong to `geolite2-country` (and `geolite2-city`), remove the
+packages so they can't come back with an update. Leave out `-y`, and confirm
+only if nothing else would be removed:
+
+```bash
+sudo dnf remove geolite2-country geolite2-city
+```
+
+Once the updater manages the folder, it keeps the previous files on each
+update so it can restore them if an update fails.
 
 ## 5. Opt in, first update, timer
 
@@ -111,9 +127,11 @@ Expect `CURRENT`. Then:
 sudo systemctl enable --now keepwatch-geoip-update.timer
 ```
 
-`sudo /usr/local/bin/keepwatch bans` now shows the new database's build
-date. If the update shows `FAILED`, its reason names the step (`client`,
-`inventory`, `metadata`, `publication`), and the journal has more:
+`sudo /usr/local/bin/keepwatch bans` shows the new database's build date
+after the ban collector's next run, within a minute. If the update shows
+`FAILED`, its reason names the step: `client` (download), `inventory` or
+`metadata` (the downloaded files), `unsafe_state` (the files already in
+`/usr/share/GeoIP`, see step 4), `publication`. The journal has a little more:
 
 ```bash
 sudo journalctl -u keepwatch-geoip-update.service -n 20 --no-pager
