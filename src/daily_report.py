@@ -193,11 +193,9 @@ def historical_snapshot(root,start,now):
 
 def render(root,now,history=None):
     end=aggregates.boundary(now)
-    start=end-86400
+    start=aggregates.shift_boundary(end, -1)
 
-    fmt=lambda t:dt.datetime.fromtimestamp(
-        t,aggregates.SGT
-    ).strftime("%Y-%m-%d %H:%M:%S SGT")
+    fmt=notifications.timestamp
 
     history = (
         historical_snapshot(root,start,now)

@@ -4,12 +4,15 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[1] / "src")
 )
 
 import log_growth
+import publish_health
 import traffic_alerts
 import traffic
 
@@ -42,6 +45,22 @@ class TestLogGrowthIntegration(unittest.TestCase):
             "rotation_host_time":
                 "2026-11-19-7:30:0",
         }
+
+    def test_rotation_publisher_uses_only_the_configured_log(self):
+        config = self.root / "traffic.json"
+        state = self.root / "status"
+        config.write_text(json.dumps({"log": "/var/log/edge/access.v2.json"}))
+        state.write_text(
+            '"/var/log/edge/accessXv2.json" 2026-11-28-1:2:3\n'
+            '"/var/log/edge/access.v2.json" 2026-11-29-2:3:4\n'
+        )
+        info = config.stat()
+        with patch.object(publish_health.os, "fstat", return_value=SimpleNamespace(
+            st_uid=0, st_mode=info.st_mode, st_nlink=1, st_size=info.st_size,
+        )):
+            self.assertEqual(
+                publish_health.rotation_time(config, state), "2026-11-29-2:3:4"
+            )
 
     def health(self):
         self.path.write_text(

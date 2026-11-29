@@ -39,6 +39,18 @@ class TestKeepwatch(unittest.TestCase):
         self.assertEqual(result["state_files"]["security"], "MISSING")
         self.assertEqual(result["state_files"]["unifi"], "NOT INSTALLED")
 
+    def test_standalone_doctor_lists_selected_daily_report(self):
+        (self.root / "standalone.json").write_text(
+            '{"schema":1,"profile":"host-monitoring","daily_report":true}'
+        )
+        with patch.object(keepwatch, "unit_status", return_value={}), patch.object(
+            keepwatch, "host_status", return_value={}
+        ):
+            result = keepwatch.doctor_view(self.root, self.root, NOW)
+        self.assertEqual(result["state_files"]["daily-report"], "MISSING")
+        self.assertIn("keepwatch-daily-report.timer", result["units"])
+        self.assertEqual(result["state_files"]["traffic"], "NOT INSTALLED")
+
     def write(self, name, data):
         directory = self.root / ("keepwatch-" + name)
         directory.mkdir(exist_ok=True)

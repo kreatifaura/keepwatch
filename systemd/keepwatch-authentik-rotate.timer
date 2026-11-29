@@ -1,0 +1,10 @@
+[Unit]
+Description=Check whether the Authentik monitoring key is due for rotation
+
+[Timer]
+OnCalendar=*-*-* 06:15:00 Asia/Singapore
+Persistent=false
+Unit=keepwatch-authentik-rotate.service
+
+[Install]
+WantedBy=timers.target

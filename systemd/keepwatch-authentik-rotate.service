@@ -1,0 +1,25 @@
+[Unit]
+Description=Rotate Keepwatch's Authentik monitoring key when due
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/var/lib/keepwatch-report-recovery/maintenance.active
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /opt/keepwatch/authentik-rotate.py rotate-if-due
+StateDirectory=keepwatch-authentik-rotate
+StateDirectoryMode=0700
+UMask=0077
+TimeoutStartSec=5min
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE
+ReadWritePaths=/etc/keepwatch -/var/lib/keepwatch-auth/auth.lock

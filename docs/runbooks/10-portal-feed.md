@@ -15,9 +15,10 @@ until milestone M3. Contract: `docs/portal-snapshot-contract.md`.
 
 ## Release status
 
-The source, units and tests are bound into the v1.6.0 release inventory. Install
-them only through a Keepwatch release built, verified and deployed with the
-Release Manager. Do not copy files onto the host by hand.
+The source, units and tests are bound into the v1.6.0 release inventory.
+Use the Release Manager on managed hosts. On a fresh host, the
+[standalone installer](fresh-install.md) can stage the feed and push
+account, configuration and units.
 
 The Release Manager treats these four units as an optional, closed lifecycle
 surface. They may be absent before the first v1.6.0 installation. Every release
@@ -31,6 +32,10 @@ Both installed Python modules are root-owned mode `0755`. This keeps
 without granting that account write access to the installed source.
 
 ## One-time host preparation (operator, root)
+
+The standalone installer already creates the service account and both JSON
+files. For a standalone install, skip those commands below and complete
+the signing-key setup before activation.
 
 ```bash
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin keepwatch-portal

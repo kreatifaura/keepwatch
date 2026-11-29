@@ -262,6 +262,61 @@ class TestRotate(RotationCase):
         self.assertIsNone(self.journal())
 
 
+class TestScheduledRotation(RotationCase):
+
+    def set_rotation_date(self, days_ago):
+        data = json.loads(self.config_text)
+        today = dt.date.fromisoformat(TODAY)
+        data["token_last_rotated"] = (today - dt.timedelta(days=days_ago)).isoformat()
+        self.write(self.config, json.dumps(data), 0o640)
+
+    def test_not_due_does_not_call_authentik(self):
+        self.set_rotation_date(89)
+        code, error, output = self.run_op(rot.rotate_if_due)
+        self.assertEqual((code, error, self.ak.calls), (0, None, []))
+        self.assertIn("NOT DUE:", output)
+        self.assertIsNone(self.journal())
+
+    def test_due_rotation_runs_once_and_records_date(self):
+        self.set_rotation_date(90)
+        code, error, _ = self.run_op(rot.rotate_if_due)
+        self.assertEqual((code, error), (0, None))
+        self.assertEqual(self.ak.key, self.env_key())
+        self.assertNotEqual(self.env_key(), OLD)
+        self.assertEqual(json.loads(self.config.read_text())["token_last_rotated"], TODAY)
+        self.ak.calls.clear()
+        self.assertEqual(self.run_op(rot.rotate_if_due)[:2], (0, None))
+        self.assertEqual(self.ak.calls, [])
+
+    def test_invalid_schedule_refuses_without_network(self):
+        for interval in (False, 0, 366):
+            with self.subTest(interval=interval):
+                data = dict(json.loads(self.config_text), token_rotation_days=interval)
+                self.write(self.config, json.dumps(data), 0o640)
+                _, error, _ = self.run_op(rot.rotate_if_due)
+                self.assertIn("valid scheduled rotation", error)
+                self.assertEqual(self.ak.calls, [])
+                self.assertIsNone(self.journal())
+
+    def test_open_journal_needs_operator_recovery(self):
+        self.set_rotation_date(90)
+        self.ak.set_mode = "lost-reply"
+        probe = self.ak.probe
+
+        def uncertain_after_set(key):
+            return probe(key) if self.ak.key == OLD else None
+
+        self.ak.probe = uncertain_after_set
+        _, error, _ = self.run_op(rot.rotate_if_due)
+        self.assertIn("cannot tell which key is live", error)
+        journal = self.journal()
+        self.assertEqual(journal["phase"], "INTENT")
+        self.ak.calls.clear()
+        _, error, _ = self.run_op(rot.rotate_if_due)
+        self.assertIn("run recover", error)
+        self.assertEqual((self.ak.calls, self.journal()), ([], journal))
+
+
 class TestRecover(RotationCase):
 
     def open_journal(self, phase, apply_on_server=True, publish=False):

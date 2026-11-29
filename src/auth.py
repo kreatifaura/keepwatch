@@ -655,7 +655,7 @@ def main():
             expiry(
                 s,cfg,
                 dt.datetime.fromtimestamp(
-                    now,security.SGT
+                    now,notifications.display_timezone()
                 ).date(),now=now
             )
             s['alerts']={k:v for k,v in s.get('alerts',{}).items() if now-v<604800}

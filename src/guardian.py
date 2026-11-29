@@ -10,9 +10,8 @@ import time
 import urllib.error
 import urllib.request
 import security
+import notifications
 
-# Singapore is UTC+8, without daylight-saving changes.
-SGT = dt.timezone(dt.timedelta(hours=8), "SGT")
 ROOT = Path("/var/lib/keepwatch")
 STATE_FILE = ROOT / "state.json"
 
@@ -26,10 +25,10 @@ OPENER = urllib.request.build_opener(
 )
 
 def now():
-    return dt.datetime.now(SGT)
+    return dt.datetime.now(notifications.display_timezone())
 
 def stamp():
-    return now().strftime("%Y-%m-%d %H:%M:%S SGT")
+    return now().strftime("%Y-%m-%d %H:%M:%S %Z")
 
 def save(state):
     temporary = STATE_FILE.with_suffix(".tmp")
@@ -77,7 +76,8 @@ def update(state, target, ok, detail, threshold):
         "first_failure": None,
     })
     item["url"] = target["url"]
-    item["checked"] = stamp()
+    # Keep the persisted format readable by the existing daily report.
+    item["checked"] = now().astimezone(notifications.SGT).strftime("%Y-%m-%d %H:%M:%S SGT")
     item["detail"] = detail
     item["ok"] = ok
 

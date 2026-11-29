@@ -26,6 +26,35 @@ automatically.
   under the same 14-day rule. **Backups already older than 14 days are deleted
   by the first successful run.**
 
+## Backup locations and targets
+
+The backup commands accept a root-owned
+`/etc/keepwatch/backup.json` (mode `0600`). With no file, the managed
+host uses its original settings. A custom profile can look like this:
+
+```json
+{
+  "mount": "/srv/archive",
+  "destination": "/srv/archive/guardian-backups",
+  "targets": {
+    "app": {
+      "container": "app-postgres",
+      "path": "/srv/app",
+      "layout": "tree"
+    }
+  }
+}
+```
+
+Use absolute paths and a dedicated destination directly under the mount.
+The destination is shared by backup creation, health checks, and retention.
+`tree` archives the target directory under its label. The `pangolin` layout
+keeps the configuration directory and top-level YAML and environment files,
+excluding Traefik logs. The backup service's mount dependency must match
+the selected mount before enabling it. The production unit still names the
+existing host mount. The standalone installer generates a mount dependency
+from the profile supplied with `--backup-config`.
+
 ## 1. Create the key pair (Mac, once)
 
 ```bash
