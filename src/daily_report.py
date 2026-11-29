@@ -6,7 +6,8 @@ import notifications
 
 def load(root,name):
     try:
-        p=root/('keepwatch-'+name)/'state.json'
+        # The watchdog's directory is named outright; see keepwatch.state_dir.
+        p=root/('keepwatch' if name=='guardian' else 'keepwatch-'+name)/'state.json'
         with p.open() as f: raw=f.read(16*1024*1024+1)
         if len(raw)>16*1024*1024: return {}
         s=json.loads(raw); return s if isinstance(s,dict) else {}

@@ -52,7 +52,7 @@ class TestKeepwatch(unittest.TestCase):
         self.assertEqual(result["state_files"]["traffic"], "NOT INSTALLED")
 
     def write(self, name, data):
-        directory = self.root / ("keepwatch-" + name)
+        directory = self.root / keepwatch.state_dir(name)
         directory.mkdir(exist_ok=True)
         path = directory / "state.json"
         path.write_text(json.dumps(data))

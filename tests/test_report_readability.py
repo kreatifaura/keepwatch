@@ -20,7 +20,7 @@ NOW=172920
 class TestReportReadability(unittest.TestCase):
 
     def write_state(self,root,name,state):
-        p=root/("keepwatch-"+name)
+        p=root/("keepwatch" if name=="guardian" else "keepwatch-"+name)
         p.mkdir(exist_ok=True)
         (p/"state.json").write_text(json.dumps(state))
 

@@ -5,6 +5,7 @@ view_event role through a group, token `keepwatch-audit-token`. The real
 Api class does real HTTP. Only file paths, root ids, and the https-only URL
 check (the local server is http) are overridden. Prints statuses only.
 """
+import datetime as dt
 import importlib.util
 import io
 import json
@@ -66,7 +67,8 @@ key = secrets.token_urlsafe(48)
 admin("POST", "core/tokens/%s/set_key/" % rot.IDENTIFIER, {"key": key})
 
 # --- local files laid out like production --------------------------------
-tmp = Path(tempfile.mkdtemp())
+fixture = tempfile.TemporaryDirectory()
+tmp = Path(fixture.name)
 (tmp / "etc").mkdir(); (tmp / "auth").mkdir()
 env, config, lock = tmp / "etc/authentik.env", tmp / "etc/auth.json", tmp / "auth/auth.lock"
 env.write_text("AUTHENTIK_TOKEN=%s\n" % key); os.chmod(env, 0o600)
@@ -131,6 +133,51 @@ ok("only the latest key works", call("GET", "events/events/?page_size=1", third)
 admin("POST", "core/tokens/", {"identifier": "minted-extra", "user": user, "intent": "api"})
 code, text = run(rot.plan)
 ok("plan reports an extra token of this user", "EXTRA TOKENS: minted-extra" in text, text.strip().splitlines()[2:3])
+
+# Scheduled checks use the real Authentik API only once the configured date is due.
+code, text = run(rot.rotate_if_due)
+ok("scheduled run skips before the due date", code == 0 and "NOT DUE:" in text
+   and env_key() == third)
+
+def set_due():
+    data = json.loads(config.read_text())
+    today = dt.datetime.fromtimestamp(rot.now(), rot.SGT).date()
+    data["token_last_rotated"] = (today - dt.timedelta(days=data["token_rotation_days"])).isoformat()
+    config.write_text(json.dumps(data))
+
+set_due()
+code, text = run(rot.rotate_if_due)
+scheduled = env_key()
+ok("scheduled change completes and replaces the key", code == 0
+   and "COMPLETED transaction" in text and scheduled != third
+   and call("GET", "events/events/?page_size=1", scheduled)[0] == 200
+   and call("GET", "events/events/?page_size=1", third)[0] in (401, 403))
+
+set_due()
+publish = rot.publish_env
+
+def interrupt_publication(_):
+    raise rot.Stop("synthetic interruption before env publication")
+
+try:
+    rot.publish_env = interrupt_publication
+    code, _ = run(rot.rotate_if_due)
+finally:
+    rot.publish_env = publish
+ok("interrupted scheduled change keeps the recovery journal",
+   code == "STOP: synthetic interruption before env publication"
+   and (rot.load_journal() or {}).get("phase") == "KEY_SET"
+   and env_key() == scheduled
+   and call("GET", "events/events/?page_size=1", scheduled)[0] in (401, 403))
+code, _ = run(rot.rotate_if_due)
+ok("scheduled retry defers to operator recovery",
+   isinstance(code, str) and "run recover" in code)
+code, text = run(rot.recover)
+recovered = env_key()
+ok("operator recovery publishes the working scheduled key",
+   code == 0 and recovered != scheduled and not rot.load_journal()
+   and call("GET", "events/events/?page_size=1", recovered)[0] == 200
+   and recovered not in text and scheduled not in text)
 
 # 5. Which events key resets leave (does rotation trigger Keepwatch's HIGH alert?).
 s, d = call("GET", "events/events/?ordering=-created&page_size=40", ADMIN)
