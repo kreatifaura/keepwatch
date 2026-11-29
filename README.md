@@ -55,22 +55,37 @@ the last hour.
 
 ## Install
 
-The installer sets up the Security module on a fresh host. From a clone of
-this repository, pick the network interface to watch (see
-`ip -brief link`), review the plan, then apply it:
+The installer sets up a fresh host. It stages each module you ask for with
+its configuration and units, leaves every timer disabled, and runs a local
+sample as the service user without sending alerts. From a clone of this
+repository, pick the network interface to watch (see `ip -brief link`) and
+your time zone, review the plan, then apply it with the same options:
 
 ```bash
-python3 scripts/install.py plan --interface eth0
+python3 scripts/install.py plan --interface eth0 --timezone Europe/London
 ```
 
 ```bash
-sudo python3 scripts/install.py apply --interface eth0
+sudo python3 scripts/install.py apply --interface eth0 --timezone Europe/London
 ```
 
-It creates the service account, the configuration, and the `keepwatch`
-command at `/usr/local/bin/keepwatch`. It installs the units with the timer
-disabled, and runs a local sample as the service user without sending
-alerts. It stops instead of overwriting if anything already exists.
+That installs the Security module, the service account and the `keepwatch`
+command at `/usr/local/bin/keepwatch`. Times default to UTC if you leave out
+`--timezone`. Add an option to both commands for each other module:
+
+| Option | Module |
+|---|---|
+| `--daily-report` | Daily report |
+| `--backup-config ./backup.json` | Encrypted backups (see [the backup runbook](docs/runbooks/11-backup-encryption.md)) |
+| `--traffic-log <path>` | Traffic, from a Traefik access log; `--rotate-traefik-container <name>` also rotates it |
+| `--authentik-api <events URL>` | Sign-ins (SSH journal and Authentik) |
+| `--unifi-config ./unifi.json` | UniFi |
+| `--https-target <url>` (repeatable) | HTTPS watchdog |
+| `--ban-set <nftables set>` (repeatable) | Ban lists |
+| `--geoip` | Country lookups |
+| `--portal-host-id <id> --portal-url <url>` | Portal feed |
+
+The installer stops instead of overwriting if anything already exists.
 
 Then put your bot in `/etc/keepwatch/telegram.env` (root-owned, mode
 `0600`):
@@ -86,20 +101,16 @@ and start monitoring:
 sudo systemctl enable --now keepwatch-security.timer
 ```
 
-Check the install at any time:
+Some modules need their own secrets or a first step before you enable
+them; [docs/runbooks/fresh-install.md](docs/runbooks/fresh-install.md) lists
+each one. Check the install at any time:
 
 ```bash
 sudo /usr/local/bin/keepwatch doctor
 ```
 
 A new install reports `STAGED` until you enable the timer, then `ACTIVE`.
-Modules you haven't installed show as `NOT INSTALLED`. Full steps:
-[docs/runbooks/fresh-install.md](docs/runbooks/fresh-install.md).
-
-**Other modules** are set up by hand for now: copy the module's example
-from `config/` to `/etc/keepwatch/` (where one exists), install its units from `systemd/`, and
-follow its runbook in [docs/runbooks/](docs/runbooks/). The
-[operator guide](docs/operator-guide.md) lists what each module needs.
+Modules you haven't installed show as `NOT INSTALLED`.
 
 ## Using it
 
@@ -143,17 +154,12 @@ To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Limits in this version
 
-Some values are still fixed. Check them before relying on a module:
-
-- times are shown in UTC+8, and the backup, backup-report and daily-report
-  timers run on Singapore time;
-- backups are written to `/mnt/roms/keepwatch-backups` and expect Authentik
-  and Pangolin containers and folders;
-- parts of the backup and health-report code expect Pangolin under
-  `/opt/pangolin`;
-- the installer covers only the Security module.
-
-These are planned to become configuration.
+- **Install with the installer.** The unit files in `systemd/` still carry
+  the original host's schedule time zone and backup mount; the installer
+  rewrites both for yours. If you copy units by hand, change the
+  `OnCalendar=` time zone and `RequiresMountsFor=` yourself.
+- **The backup unit is not sandboxed yet** (see Security model).
+- **No upgrade tool yet** (see What it does not do).
 
 ## Development
 
