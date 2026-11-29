@@ -55,62 +55,111 @@ the last hour.
 
 ## Install
 
-The installer sets up a fresh host. It stages each module you ask for with
-its configuration and units, leaves every timer disabled, and runs a local
-sample as the service user without sending alerts. From a clone of this
-repository, pick the network interface to watch (see `ip -brief link`) and
-your time zone, review the plan, then apply it with the same options:
+The installer sets up a fresh host in one run. It stages each module you ask
+for with its configuration and units, leaves every timer disabled, and runs a
+local sample as the service user without sending alerts.
+
+### Before you start
+
+- **Choose every module now.** The installer only runs on a host where
+  Keepwatch has never been installed: it stops if the `keepwatch` account,
+  `/etc/keepwatch`, `/opt/keepwatch` or any unit already exists. A module you
+  leave out has to be set up by hand later.
+- **Don't create anything in `/etc/keepwatch` yet.** Secrets and module
+  settings (Telegram, Authentik, GeoIP, backup keys) are added after `apply`.
+  The exception is `backup.json`, which you pass to the installer.
+- **Pick the network interface.** Run `ip -brief link` and use the host's own
+  network card, usually the one that is `UP` and isn't `lo`, `docker0`,
+  `br-…`, `veth…` or a VPN such as `tailscale0`. On cloud hosts it is often
+  `enp0s6` or `ens3` rather than `eth0`.
+- **Get what each module needs ready,** using the table below and the
+  module's runbook in [docs/runbooks/](docs/runbooks/).
+
+### Plan, then apply
+
+From a clone of this repository, on the latest release tag
+(for example `git checkout v1.13.0`), review the plan. `plan` changes nothing:
 
 ```bash
-python3 scripts/install.py plan --interface eth0 --timezone Europe/London
+python3 scripts/install.py plan --interface enp0s6 --timezone Europe/London
 ```
 
+Then apply it with exactly the same options:
+
 ```bash
-sudo python3 scripts/install.py apply --interface eth0 --timezone Europe/London
+sudo python3 scripts/install.py apply --interface enp0s6 --timezone Europe/London
 ```
 
 That installs the Security module, the service account and the `keepwatch`
 command at `/usr/local/bin/keepwatch`. Times default to UTC if you leave out
 `--timezone`. Add an option to both commands for each other module:
 
-| Option | Module |
-|---|---|
-| `--daily-report` | Daily report |
-| `--backup-config ./backup.json` | Encrypted backups (see [the backup runbook](docs/runbooks/11-backup-encryption.md)) |
-| `--traffic-log <path>` | Traffic, from a Traefik access log; `--rotate-traefik-container <name>` also rotates it |
-| `--authentik-api <events URL>` | Sign-ins (SSH journal and Authentik) |
-| `--unifi-config ./unifi.json` | UniFi |
-| `--https-target <url>` (repeatable) | HTTPS watchdog |
-| `--ban-set <nftables set>` (repeatable) | Ban lists |
-| `--geoip` | Country lookups |
-| `--portal-host-id <id> --portal-url <url>` | Portal feed |
+| Option | Module | Needs first |
+|---|---|---|
+| `--daily-report` | Daily report | nothing |
+| `--backup-config ./backup.json` | Encrypted backups | a separate backup disk, PostgreSQL containers with fixed names ([runbook 11](docs/runbooks/11-backup-encryption.md)) |
+| `--traffic-log <path>` | Traffic, from a Traefik access log | the access log turned on ([runbook 05](docs/runbooks/05-traffic-monitoring.md)); add `--rotate-traefik-container <name>` to rotate it |
+| `--authentik-api <events URL>` | Sign-ins (SSH journal and Authentik) | an Authentik on this host or one you monitor from here ([runbook 06](docs/runbooks/06-auth-monitoring.md)) |
+| `--unifi-config ./unifi.json` | UniFi | a UniFi API key ([runbook 06-unifi](docs/runbooks/06-unifi-api-recovery.md)) |
+| `--https-target <url>` (repeatable) | HTTPS watchdog | the URLs ([runbook 13](docs/runbooks/13-https-watchdog.md)) |
+| `--ban-set <ipset>` (repeatable) | Ban lists | the firewall ipset you block with ([runbook 10](docs/runbooks/10-portal-feed.md#ban-lists)) |
+| `--geoip` | Country lookups | a free MaxMind account ([runbook 14](docs/runbooks/14-geoip.md)) |
+| `--portal-host-id <id> --portal-url <url>` | Portal feed | a running `keepwatch-portal` ([runbook 10](docs/runbooks/10-portal-feed.md)) |
 
-The installer stops instead of overwriting if anything already exists.
+### Telegram
 
-Then put your bot in `/etc/keepwatch/telegram.env` (root-owned, mode
-`0600`):
+Put your bot's token and chat ID in `/etc/keepwatch/telegram.env`, owned by
+root with mode `0600`:
+
+```bash
+sudo install -o root -g root -m 0600 /dev/null /etc/keepwatch/telegram.env && sudo nano /etc/keepwatch/telegram.env
+```
 
 ```
 TELEGRAM_BOT_TOKEN=...
 TELEGRAM_CHAT_ID=...
 ```
 
-and start monitoring:
+No quotes or spaces around the values. In a private chat, send the bot
+`/start` once first. In a group, add the bot to the group. In a **channel**,
+make the bot an administrator with **Post Messages**.
+
+To check that Telegram accepts messages from this host, without the token
+appearing on screen or in the process list:
+
+```bash
+sudo sh -c '. /etc/keepwatch/telegram.env; printf "url = \"https://api.telegram.org/bot%s/sendMessage\"\ndata = \"chat_id=%s\"\ndata = \"text=Keepwatch test\"\n" "$TELEGRAM_BOT_TOKEN" "$TELEGRAM_CHAT_ID" | curl -sS -K -'; echo
+```
+
+`"ok":true` means it works. Otherwise Telegram's `description` says why,
+for example `need administrator rights in the channel chat`.
+
+Alerts don't include the host's name. If several hosts share one chat, give
+each host its own chat, or you won't know which one an alert came from.
+
+### Turn modules on
+
+Send a test alert first
+([runbook 04](docs/runbooks/04-security-monitoring.md#send-a-test-alert)),
+then enable each module as its runbook describes, starting with Security:
 
 ```bash
 sudo systemctl enable --now keepwatch-security.timer
 ```
 
-Some modules need their own secrets or a first step before you enable
-them; [docs/runbooks/fresh-install.md](docs/runbooks/fresh-install.md) lists
-each one. Check the install at any time:
+Check the install at any time:
 
 ```bash
 sudo /usr/local/bin/keepwatch doctor
 ```
 
-A new install reports `STAGED` until you enable the timer, then `ACTIVE`.
+A new install reports `STAGED` until you enable a timer, then `ACTIVE`.
 Modules you haven't installed show as `NOT INSTALLED`.
+
+Most files in `/etc/keepwatch` and the state Keepwatch keeps can only be read
+by root, so use `sudo` to read them. `sudo` on RHEL-family systems doesn't
+search `/usr/local/bin`, so call the CLI by its full path,
+`/usr/local/bin/keepwatch`.
 
 ## Using it
 

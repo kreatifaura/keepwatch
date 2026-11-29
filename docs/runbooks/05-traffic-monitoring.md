@@ -29,7 +29,34 @@ read it, then restart and check that Traefik logs to it:
 sudo install -o root -g keepwatch -m 0640 /dev/null /srv/traefik/logs/access.json
 ```
 
-Replace `/srv/traefik/logs/access.json` with your path. On SELinux hosts, also
+Replace `/srv/traefik/logs/access.json` with your path.
+
+**If Traefik is set up with command-line flags** rather than a YAML file, as
+Coolify's proxy is, add the same settings as flags to Traefik's command, for
+example in Coolify under **Servers → your server → Proxy**:
+
+```
+--accesslog=true
+--accesslog.filepath=/var/log/traefik/access.json
+--accesslog.format=json
+--accesslog.bufferingsize=0
+--accesslog.fields.defaultmode=drop
+--accesslog.fields.names.StartUTC=keep
+--accesslog.fields.names.DownstreamStatus=keep
+--accesslog.fields.names.ClientHost=keep
+--accesslog.fields.names.RouterName=keep
+--accesslog.fields.names.Duration=keep
+--accesslog.fields.headers.defaultmode=drop
+```
+
+Point `filepath` at a folder the container already mounts from the host. To
+see the proxy's mounts:
+
+```bash
+sudo docker inspect <proxy container> --format '{{range .Mounts}}{{println .Source "->" .Destination}}{{end}}'
+```
+
+Restarting the proxy briefly interrupts every site behind it. On SELinux hosts, also
 run `sudo restorecon` on the file. Then confirm the service account can read
 it:
 
@@ -65,7 +92,7 @@ sudo systemctl enable --now keepwatch-traffic.timer
 ```
 
 ```bash
-sudo keepwatch traffic
+sudo /usr/local/bin/keepwatch traffic
 ```
 
 The first run starts at the end of the log; earlier requests are not counted.

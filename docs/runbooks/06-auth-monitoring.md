@@ -50,7 +50,7 @@ sudo systemctl enable --now keepwatch-auth.timer
 ```
 
 ```bash
-sudo keepwatch auth
+sudo /usr/local/bin/keepwatch auth
 ```
 
 The first Authentik poll sets a starting point from the newest page of
@@ -59,7 +59,7 @@ nothing is missed between runs.
 
 ## Coverage
 
-`sudo keepwatch auth --json` shows coverage counters: reason names, counts
+`sudo /usr/local/bin/keepwatch auth --json` shows coverage counters: reason names, counts
 and when each last happened, with no events, addresses or secrets. If a poll
 can't reach the overlap (very high volume or a long outage), it reports
 partial coverage and keeps its checkpoint. A journal rotation or reboot can

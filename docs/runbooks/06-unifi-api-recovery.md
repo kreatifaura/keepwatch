@@ -41,7 +41,7 @@ on a working install just to clear an alert: it would replace the baseline
 that drift is measured against.
 
 ```bash
-sudo keepwatch unifi
+sudo /usr/local/bin/keepwatch unifi
 ```
 
 ## When polling fails

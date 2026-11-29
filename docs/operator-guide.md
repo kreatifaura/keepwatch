@@ -94,11 +94,11 @@ keep its timer disabled and skip its configuration.
 | Traffic (reverse-proxy access log) | `keepwatch-traffic.timer` | `traffic.json` | `05-traffic-monitoring.md` |
 | Sign-ins (SSH and Authentik) | `keepwatch-auth.timer`, `keepwatch-ssh-collector.timer` | `auth.json` | `06-auth-monitoring.md` |
 | UniFi network | `keepwatch-unifi.service` | `unifi.json`, `unifi.env` | `06-unifi-api-recovery.md` |
-| HTTPS watchdog | `keepwatch.service` | `config.json` | — |
+| HTTPS watchdog | `keepwatch.service` | `config.json` | `13-https-watchdog.md` |
 | Daily report | `keepwatch-daily-report.timer` | — | `07-daily-security-report.md` |
 | Backups | `keepwatch-backup.timer`, `keepwatch-backup-check.timer`, `keepwatch-backup-report.timer` | `backup-recipients.txt` | `11-backup-encryption.md` |
-| Ban lists | `keepwatch-ban-collector.timer` | `ban-collector.json` | `10-portal-feed.md` |
-| Country and network lookups | `keepwatch-geoip-update.timer` | `GeoIP.conf`, `geoip-update.enabled` | — |
+| Ban lists | `keepwatch-ban-collector.timer` | `ban-collector.json` | `10-portal-feed.md` (ban lists) |
+| Country and network lookups | `keepwatch-geoip-update.timer` | `GeoIP.conf`, `geoip-update.enabled` | `14-geoip.md` |
 | Portal feed | `keepwatch-portal-feed.timer`, `keepwatch-portal-push.timer` | `portal-feed.json`, `portal-push.json` | `10-portal-feed.md` |
 | Threat proposals | part of the sign-in monitor | `threat-proposals.json` | section 4 below |
 
@@ -216,27 +216,29 @@ EOF
 
 ## 6. Blocking an address by hand
 
-Keepwatch never blocks. If you block addresses with a firewalld ipset named
-`guardian-manual-block`, the ban-list collector reads it and shows its
-entries in reports and the portal. Creating the ipset, and the firewall
-rules that drop its addresses, is your firewall's setup.
+Keepwatch never blocks. If you block addresses with a firewalld ipset and
+pass its name to the installer with `--ban-set`, the ban-list collector reads
+it and shows its entries in reports and the portal. The commands below use
+`keepwatch-block`; use your own set's name. Creating the ipset, and the rule
+that drops its addresses, is part of your firewall's setup:
+[runbook 10](runbooks/10-portal-feed.md#which-set-to-pass) shows one way.
 
 **Block** (saved permanently, and applied now):
 
 ```bash
-sudo firewall-cmd --permanent --ipset=guardian-manual-block --add-entry=203.0.113.9 && sudo firewall-cmd --ipset=guardian-manual-block --add-entry=203.0.113.9
+sudo firewall-cmd --permanent --ipset=keepwatch-block --add-entry=203.0.113.9 && sudo firewall-cmd --ipset=keepwatch-block --add-entry=203.0.113.9
 ```
 
 **Unblock:**
 
 ```bash
-sudo firewall-cmd --permanent --ipset=guardian-manual-block --remove-entry=203.0.113.9 && sudo firewall-cmd --ipset=guardian-manual-block --remove-entry=203.0.113.9
+sudo firewall-cmd --permanent --ipset=keepwatch-block --remove-entry=203.0.113.9 && sudo firewall-cmd --ipset=keepwatch-block --remove-entry=203.0.113.9
 ```
 
 **Check.** The two counts must match:
 
 ```bash
-sudo firewall-cmd --ipset=guardian-manual-block --get-entries | wc -l; sudo firewall-cmd --permanent --ipset=guardian-manual-block --get-entries | wc -l
+sudo firewall-cmd --ipset=keepwatch-block --get-entries | wc -l; sudo firewall-cmd --permanent --ipset=keepwatch-block --get-entries | wc -l
 ```
 
 ---

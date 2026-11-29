@@ -29,7 +29,7 @@ sudo /usr/local/bin/keepwatch status
 | `version` | The installed version |
 
 `keepwatch --help` lists every command. Add `--json` for machine-readable
-output, for example `sudo keepwatch status --json`.
+output, for example `sudo /usr/local/bin/keepwatch status --json`.
 
 ## Reading the output
 

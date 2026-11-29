@@ -55,7 +55,7 @@ sudo systemctl enable --now keepwatch-security.timer
 ```
 
 ```bash
-sudo keepwatch security
+sudo /usr/local/bin/keepwatch security
 ```
 
 The first sample has no rates yet, because rates need two readings.

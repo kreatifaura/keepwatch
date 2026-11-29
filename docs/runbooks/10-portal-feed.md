@@ -81,8 +81,40 @@ Monitoring and Telegram alerts are unaffected.
 
 `keepwatch-ban-collector` runs every minute as root, with no IP networking
 (only `AF_UNIX` and `AF_NETLINK`, and only `CAP_NET_ADMIN`). It never changes
-a ban. Installed by `scripts/install.py --ban-set <name>`, once for each
-nftables set. It reads:
+a ban. Installed by `scripts/install.py --ban-set <name>`, once for each set.
+
+### Which set to pass
+
+`--ban-set` is the name of the firewall ipset that holds the addresses **you**
+block by hand. Fail2Ban's bans don't need one: the collector reads every
+Fail2Ban jail anyway. See which ipsets exist:
+
+```bash
+sudo firewall-cmd --get-ipsets
+```
+
+If there is none, create one before `apply`, here called `keepwatch-block`,
+whose addresses are dropped:
+
+```bash
+sudo firewall-cmd --permanent --new-ipset=keepwatch-block --type=hash:ip
+```
+
+```bash
+sudo firewall-cmd --permanent --zone=drop --add-source=ipset:keepwatch-block && sudo firewall-cmd --reload
+```
+
+For IPv6 addresses, create a second set with `--option=family=inet6` and pass
+`--ban-set` for each. Section 6 of the [operator guide](../operator-guide.md)
+shows how to add and remove addresses.
+
+To check that Fail2Ban is installed and which jails it runs:
+
+```bash
+rpm -q fail2ban; systemctl is-active fail2ban; sudo fail2ban-client status
+```
+
+### What it reads
 
 - **Permanent bans:** the nftables sets named in
   `/etc/keepwatch/ban-collector.json`, for example
@@ -101,7 +133,7 @@ it, and the portal feed sends it to the portal.
 
 ```bash
 sudo systemctl start keepwatch-ban-collector.service
-sudo keepwatch bans
+sudo /usr/local/bin/keepwatch bans
 sudo systemctl enable --now keepwatch-ban-collector.timer
 ```
 
