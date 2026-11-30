@@ -111,6 +111,25 @@ The first run starts at the end of the log; earlier requests are not counted.
   you set up trusted proxies (below).
 - Access logs contain IP addresses, which are personal data.
 
+## Why records are rejected
+
+If `coverage` shows a gap, the traffic service's journal says why. Each
+sample logs `invalid_records` and `rejection_reasons`, with counts for
+`invalid_json`, `invalid_record_type` (a line that isn't a JSON object),
+`invalid_start_utc`, `invalid_downstream_status` and
+`record_processing_error`. `source_limit_records` counts requests from new
+client addresses after 10,000 were already seen in one run: they still count
+towards the totals, but not towards any single client's rate. That's a
+capacity limit, not a bad record. Only counts and these fixed names are
+logged:
+
+```bash
+sudo journalctl -u keepwatch-traffic.service -n 5 --no-pager
+```
+
+Rejected `StartUTC` or `DownstreamStatus` values usually mean Traefik's
+access-log fields don't match step 1.
+
 ## Trusted-proxy attribution (optional)
 
 Off by default: with `"client_attribution": null`, only Traefik's
