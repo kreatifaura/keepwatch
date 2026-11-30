@@ -88,10 +88,17 @@ def collect(path, cursor, limit, now, daily=None, diagnostics=None, client_polic
                     else: f.seek(start)
                     break
                 used += len(line)
+                rejection = 'invalid_json'
                 try:
                     r = json.loads(line)
+                    rejection = 'invalid_record_type'
+                    if not isinstance(r, dict):
+                        raise ValueError('access log record must be an object')
+                    rejection = 'invalid_start_utc'
                     stamp = datetime.datetime.fromisoformat(re.sub(r'(\.\d{6})\d+', r'\1', r['StartUTC']).replace('Z','+00:00')).timestamp()
+                    rejection = 'invalid_downstream_status'
                     status = int(r['DownstreamStatus'])
+                    rejection = 'record_processing_error'
                     if daily is not None:
                         try:
                             duration = int(r['Duration'])
@@ -117,7 +124,9 @@ def collect(path, cursor, limit, now, daily=None, diagnostics=None, client_polic
                     addr=address
                     if addr in clients or len(clients)<10000: clients[addr]+=1
                     else: counts['client_cap'] += 1
-                except (ValueError, KeyError, TypeError, OverflowError): counts['invalid'] += 1
+                except (ValueError, KeyError, TypeError, OverflowError):
+                    counts['invalid'] += 1
+                    counts[rejection] += 1
             return f.tell()
     st = path.stat(); ident = [st.st_dev,st.st_ino]
     if not cursor: return {'id':ident,'offset':st.st_size}, counts, clients, issues
@@ -235,7 +244,21 @@ def main():
                 if state.get('cursor') and 0<elapsed<=120:
                     values=evaluate(state,counts,clients,issues,elapsed,size,cfg,now,diagnostics=diagnostics,growth=growth,rotation=rotation,resolve=source_resolver(now))
                     aggregates.recent_sample(state,now,values,gap=bool(issues or counts['invalid'] or counts['client_cap']))
-                    print(json.dumps({'metrics':values,'issues':issues}))
+                    print(json.dumps({
+                        'metrics': values,
+                        'issues': issues,
+                        'invalid_records': counts['invalid'],
+                        'rejection_reasons': {
+                            reason: counts[reason]
+                            for reason in (
+                                'invalid_json', 'invalid_record_type',
+                                'invalid_start_utc', 'invalid_downstream_status',
+                                'record_processing_error',
+                            )
+                            if counts[reason]
+                        },
+                        'source_limit_records': counts['client_cap'],
+                    }))
                 else:
                     aggregates.recent_sample(state,now,gap=True)
                     for item in state['alerts'].values(): item.pop('pending',None); item.pop('since',None)
