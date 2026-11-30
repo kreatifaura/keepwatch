@@ -4,6 +4,29 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 import unittest,tempfile,json,datetime,time
 import traffic
 class TestTraffic(unittest.TestCase):
+    def test_rejected_records_have_fixed_reason_counts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'access.json'
+            path.touch()
+            now = time.time()
+            cursor, *_ = traffic.collect(path, None, 100000, now)
+            stamp = datetime.datetime.fromtimestamp(now, datetime.timezone.utc).isoformat()
+            path.write_text('\n'.join((
+                '{invalid-json',
+                '[]',
+                '{"StartUTC":"invalid-date"}',
+                json.dumps({'StartUTC': stamp, 'DownstreamStatus': 'invalid-status'}),
+                json.dumps({'StartUTC': stamp, 'DownstreamStatus': 200, 'ClientHost': '192.0.2.1'}),
+            )) + '\n')
+            cursor, counts, _, issues = traffic.collect(path, cursor, 100000, now)
+            self.assertEqual(counts, {
+                'invalid': 4, 'invalid_json': 1, 'invalid_record_type': 1,
+                'invalid_start_utc': 1, 'invalid_downstream_status': 1,
+                'requests': 1,
+            })
+            self.assertEqual(issues, [])
+            self.assertEqual(cursor['offset'], path.stat().st_size)
+
     def test_default_client_attribution_ignores_forwarded_header(self):
         entry={'ClientHost':'192.0.2.1','request_X-Forwarded-For':'203.0.113.9'}
         self.assertEqual(traffic.client_address(entry),("192.0.2.1",None))
