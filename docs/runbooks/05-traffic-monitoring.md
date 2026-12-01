@@ -15,25 +15,41 @@ coverage. It never blocks anything.
 
 ## 1. Turn on Traefik's access log
 
-Keepwatch needs only a few fields. Add the `accessLog` block from
-`config/traefik-access.example.yml` to Traefik's static configuration, at the
-top level. Check first that there is no `accessLog` key already. The example
-writes to `/var/log/traefik/access.json` inside the container. Mount that
-directory to a host path, and pass the host path to the installer as
-`--traffic-log`.
+Keepwatch needs only five fields per request. The simplest setup that works
+with any Traefik, including platform-managed ones such as Coolify's proxy,
+is a log in `/var/log/traefik` on the host, mounted into the container at the
+same path. Don't put the log inside the platform's own proxy folder: Coolify's
+`/data/coolify/proxy`, for example, is readable only by Coolify's user, so
+the `keepwatch` account can never read a log there.
 
-Before restarting Traefik, create the log file so the `keepwatch` group can
-read it, then restart and check that Traefik logs to it:
+**Create the folder and an empty log file** before restarting Traefik, so the
+file belongs to the `keepwatch` group. Traefik appends to it and keeps its
+owner and mode:
 
 ```bash
-sudo install -o root -g keepwatch -m 0640 /dev/null /srv/traefik/logs/access.json
+sudo install -d -o root -g root -m 0755 /var/log/traefik && sudo install -o root -g keepwatch -m 0640 /dev/null /var/log/traefik/access.json
 ```
 
-Replace `/srv/traefik/logs/access.json` with your path.
+On a fresh host the `keepwatch` group doesn't exist until the installer has
+run. Either run `apply` first and turn on the log before enabling the traffic
+timer, or create the file now and change its group after `apply` with
+`sudo chgrp keepwatch /var/log/traefik/access.json`.
 
-**If Traefik is set up with command-line flags** rather than a YAML file, as
-Coolify's proxy is, add the same settings as flags to Traefik's command, for
-example in Coolify under **Servers → your server → Proxy**:
+**Mount the folder into the Traefik container** at the same path, for example
+in its Compose `volumes:` (in Coolify: **Servers → your server → Proxy**):
+
+```
+- '/var/log/traefik:/var/log/traefik'
+```
+
+If `sudo docker info --format '{{.SecurityOptions}}'` lists `name=selinux`,
+Traefik may need `:z` on the mount to write there. `:z` relabels the folder,
+so check afterwards that the rotation in step 2 still succeeds.
+
+**Turn the log on.** For Traefik configured from a YAML file, add the
+`accessLog` block from `config/traefik-access.example.yml` at the top level,
+after checking there is no `accessLog` key already. For Traefik configured
+with command-line flags, as Coolify's proxy is, add these to its command:
 
 ```
 --accesslog=true
@@ -49,20 +65,46 @@ example in Coolify under **Servers → your server → Proxy**:
 --accesslog.fields.headers.defaultmode=drop
 ```
 
-Point `filepath` at a folder the container already mounts from the host. To
-see the proxy's mounts:
+Restart the proxy; every site behind it is briefly unavailable. Then open a
+site and check the log. This shows the field names, not their values:
 
 ```bash
-sudo docker inspect <proxy container> --format '{{range .Mounts}}{{println .Source "->" .Destination}}{{end}}'
+sudo stat -c '%s bytes, %U:%G %a' /var/log/traefik/access.json; sudo tail -n 1 /var/log/traefik/access.json | python3 -c 'import json,sys; print(sorted(json.load(sys.stdin)))'
 ```
 
-Restarting the proxy briefly interrupts every site behind it. On SELinux hosts, also
-run `sudo restorecon` on the file. Then confirm the service account can read
-it:
+Expect a size above 0, `root:keepwatch 640`, and at least `ClientHost`,
+`DownstreamStatus`, `Duration`, `RouterName` and `StartUTC`. Traefik v3 also
+adds `level`, `msg` and `time`, which Keepwatch ignores. Pass
+`/var/log/traefik/access.json` to the installer as `--traffic-log`, and the
+proxy's container name as `--rotate-traefik-container`.
 
-```bash
-sudo -u keepwatch test -r /srv/traefik/logs/access.json && echo readable
-```
+### Adding traffic to an existing install
+
+The installer only runs on a fresh host, so it can't add traffic to a host
+that is already installed. Until it can, traffic can be added by hand with
+the same files the installer would create:
+
+- the modules `traffic`, `traffic_alerts`, `traffic_diagnostics`,
+  `auth_alerts`, `log_growth`, `threat_intelligence_collector` and, for
+  rotation, `publish_health`, copied from `src/` to `/opt/keepwatch`
+  (`root:root 0644`);
+- `/etc/keepwatch/traffic.json` from `config/traffic.example.json` with `log`
+  set to your path (`root:keepwatch 0640`), and for rotation
+  `/etc/keepwatch/traefik-logrotate.conf` from `config/traefik-logrotate.conf`
+  with your path and container name (`root:keepwatch 0644`);
+- the units `keepwatch-traffic.service` and `.timer`, and for rotation
+  `keepwatch-logrotate.service` (with `keepwatch-logrotate.service.d/report.conf`
+  appended) and `.timer`, in `/etc/systemd/system` (`root:root 0644`);
+- the folder `/var/lib/keepwatch-report-feed` (`root:keepwatch 2750`) if it
+  doesn't exist;
+- `"traffic": true` and `"logrotate": true` in
+  `/etc/keepwatch/standalone.json`, so `keepwatch doctor` checks them.
+
+Then run `restorecon` on the new files, `sudo systemctl daemon-reload`, and
+continue with step 2 below. The safest way to get exactly these files is to
+let `scripts/install.py`'s `payload()` build them: call it with your current
+options and again with `traffic_log` and `rotate_container` added, and
+install only the difference.
 
 ## 2. Rotation (optional)
 
