@@ -181,15 +181,21 @@ def payload(interface, timezone, daily_report, backup_config=None, *,
     if rotate_container is not None:
         template = (SOURCE / "config/traefik-logrotate.conf").read_text()
         header, body = template.split("\n", 1)
-        if not header.endswith(" {") or body.count("--signal=USR1 traefik ") != 1:
+        if not header.endswith(" {"):
             raise ValueError("Could not render Traefik rotation configuration")
-        content = traffic_log + " {\n" + body.replace(
-            "--signal=USR1 traefik ", "--signal=USR1 " + rotate_container + " ",
-        )
+        content = traffic_log + " {\n" + body
         files[CONFIG / "traefik-logrotate.conf"] = (content.encode(), 0o644)
     for name in units:
         template = UNIFI_UNITS[0] if name == UNIFI_UNITS[1] else name
         content = (SOURCE / "systemd" / template).read_text()
+        if name == ROTATION_UNITS[0]:
+            content = content.replace(
+                "Environment=TRAEFIK_ACCESS_LOG=/opt/pangolin/config/traefik/logs/access.json\n",
+                f"Environment=TRAEFIK_ACCESS_LOG={traffic_log}\n",
+            ).replace(
+                "Environment=TRAEFIK_CONTAINER=traefik\n",
+                f"Environment=TRAEFIK_CONTAINER={rotate_container}\n",
+            )
         if name == UNIFI_UNITS[0]:
             content = content.replace(
                 "[Unit]\n", "[Unit]\nConditionPathExists=/var/lib/keepwatch-unifi/state.json\n", 1,

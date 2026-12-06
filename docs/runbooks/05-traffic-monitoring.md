@@ -110,8 +110,8 @@ install only the difference.
 
 With `--rotate-traefik-container`, the installer writes
 `/etc/keepwatch/traefik-logrotate.conf` for your log path. It rotates at
-25 MB, keeps four old files, and signals the container with `USR1` so Traefik
-reopens the file. Leave it off if another tool already rotates the log.
+25 MB, keeps four old files, and the systemd service signals the container with `USR1` after it detects
+a new active log inode. Leave it off if another tool already rotates the log.
 
 Dry-run it, then enable it:
 
@@ -122,6 +122,48 @@ sudo logrotate -d -s /var/lib/keepwatch-logrotate/status /etc/keepwatch/traefik-
 ```bash
 sudo systemctl enable --now keepwatch-logrotate.timer
 ```
+
+
+## SELinux and rotation verification
+
+On an enforcing SELinux host, check the active file, its archives and their
+directory with `ls -ldZ`. If the audit log shows `logrotate_t` denied access
+to files labeled `usr_t`, use the standard host log type for a dedicated
+directory when Traefik has a writable bind mount and Docker reports empty
+`ProcessLabel` and `MountLabel`. Check existing local rules first
+(`sudo semanage fcontext -l -C`). In this example, run `-a` for a new rule
+or `-m` to update the same existing rule.
+
+```bash
+sudo semanage fcontext -a -t var_log_t '/var/log/traefik(/.*)?'
+sudo restorecon -Rv /var/log/traefik
+```
+
+For an existing installation, stop `keepwatch-logrotate.timer` and back up the
+rotation config and service before upgrading. Remove the old Docker
+`postrotate` block from `/etc/keepwatch/traefik-logrotate.conf`. Install the
+updated base service and set its `TRAEFIK_ACCESS_LOG` and `TRAEFIK_CONTAINER`
+environment entries to match the existing log path and container name.
+If an earlier local drop-in already adds the inode check and sends `USR1`,
+remove that drop-in when adopting the updated service. Preserve other
+drop-ins. Run `sudo systemctl daemon-reload` and
+`sudo systemd-analyze verify keepwatch-logrotate.service`.
+
+To test immediately, make a request so the active log contains an entry.
+With the timer stopped, temporarily override `ExecStart` in a separate
+runtime systemd drop-in, clearing it first and then copying the existing
+command with `-f` after `/usr/sbin/logrotate`. Reload systemd and start
+`keepwatch-logrotate.service`. This performs a real rollover under the configured
+retention limit. Remove the temporary drop-in, reload systemd and start
+the timer again, including if the test fails.
+
+Check the service journal for `Traefik access log rotated, sending USR1`
+and a successful exit. Make another request through Traefik and use
+`stat` to confirm that the new active file grows while the archive stays
+the same size. If Docker signaling failed after rotation, run
+`sudo docker kill --signal=USR1 traefik` with the configured container
+name to restore access logging while investigating the service journal
+and recent SELinux audit events.
 
 ## 3. Enable and check
 
