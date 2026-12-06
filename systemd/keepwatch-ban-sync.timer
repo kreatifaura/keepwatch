@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for approved shared ban additions
+
+[Timer]
+OnBootSec=60s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
