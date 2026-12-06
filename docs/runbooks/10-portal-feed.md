@@ -2,9 +2,17 @@
 
 ## Portal feed
 
+For a standalone dashboard, deploy [Keepwatch Portal](https://github.com/kreatifaura/keepwatch-portal).
+If you already operate a multi-site Guardian Portal, it can receive this
+Keepwatch feed alongside its primary Guardian feed. Give this host its own
+site ID, signing key and ingest source allowlist. Register the public key
+under the new site entry. Use the existing HTTPS ingest URL and test a
+single snapshot before enabling the timers. See the
+[Guardian Portal multi-site runbook](https://github.com/kreatifaura/gml-guardian-portal/blob/main/docs/multi-site.md).
+
 `keepwatch-portal-feed` builds a signed snapshot of what Keepwatch has saved
 every 30 seconds, from an allowlist of fields. `keepwatch-portal-push` sends
-it outbound to your `keepwatch-portal`. Nothing listens on the monitored
+it outbound to a compatible portal. Nothing listens on the monitored
 host, nothing is written to Keepwatch's own state, and anything in the
 portal's reply is ignored. The format is in
 [docs/portal-snapshot-contract.md](../portal-snapshot-contract.md).
@@ -29,8 +37,9 @@ sudo chmod 0600 /etc/keepwatch/portal-feed.key
 sudo openssl pkey -in /etc/keepwatch/portal-feed.key -pubout
 ```
 
-The last command prints the public key. Set it as the portal's
-`FEED_PUBLIC_KEY` (see the `keepwatch-portal` README). The private key never
+The last command prints the public key. For standalone Keepwatch Portal,
+set it as `FEED_PUBLIC_KEY`. For Guardian Portal, register it in the additional
+site entry as described in the multi-site runbook. The private key never
 leaves the host.
 
 ### 2. First run, then enable

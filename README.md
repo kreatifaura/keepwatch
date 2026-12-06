@@ -34,7 +34,7 @@ Install only what you need.
 | Ban lists | Addresses your firewall and Fail2Ban currently block, with their countries |
 | Country lookups | Keeps a local MaxMind GeoLite2 database current for country and network context |
 | Daily report | One summary message a day |
-| Portal feed | A signed snapshot for the companion read-only dashboard, `keepwatch-portal` |
+| Portal feed | A signed snapshot for Keepwatch Portal or a compatible multi-site Guardian Portal |
 
 Alerts go to a Telegram chat through your own bot. Each monitor saves
 unsent alerts with its state and sends them on its next run, so a network
@@ -104,7 +104,7 @@ command at `/usr/local/bin/keepwatch`. Times default to UTC if you leave out
 | `--https-target <url>` (repeatable) | HTTPS watchdog | the URLs ([runbook 13](docs/runbooks/13-https-watchdog.md)) |
 | `--ban-set <ipset>` (repeatable) | Ban lists | the firewall ipset you block with ([runbook 10](docs/runbooks/10-portal-feed.md#ban-lists)) |
 | `--geoip` | Country lookups | a free MaxMind account ([runbook 14](docs/runbooks/14-geoip.md)) |
-| `--portal-host-id <id> --portal-url <url>` | Portal feed | a running `keepwatch-portal` ([runbook 10](docs/runbooks/10-portal-feed.md)) |
+| `--portal-host-id <id> --portal-url <url>` | Portal feed | a compatible portal ([runbook 10](docs/runbooks/10-portal-feed.md)) |
 
 ### Telegram
 
