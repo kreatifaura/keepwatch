@@ -3,6 +3,13 @@ Description=Keepwatch Traefik access log rotation
 [Service]
 Type=oneshot
 ExecStart=/usr/sbin/logrotate -s /var/lib/keepwatch-logrotate/status /etc/keepwatch/traefik-logrotate.conf
+# Keep Docker out of the SELinux logrotate_t domain.
+Environment=TRAEFIK_ACCESS_LOG=/opt/pangolin/config/traefik/logs/access.json
+Environment=TRAEFIK_CONTAINER=traefik
+RuntimeDirectory=keepwatch-logrotate
+RuntimeDirectoryMode=0700
+ExecStartPre=/usr/bin/bash -ec 'if [ -f "$$TRAEFIK_ACCESS_LOG" ]; then /usr/bin/stat -c %%i -- "$$TRAEFIK_ACCESS_LOG"; fi > "$$RUNTIME_DIRECTORY/access.inode.before"'
+ExecStartPost=/usr/bin/bash -ec 'if [ -s "$$RUNTIME_DIRECTORY/access.inode.before" ]; then before=$(/usr/bin/cat "$$RUNTIME_DIRECTORY/access.inode.before"); after=$(/usr/bin/stat -c %%i -- "$$TRAEFIK_ACCESS_LOG"); if [ "$$before" != "$$after" ]; then echo "Traefik access log rotated, sending USR1"; /usr/bin/docker kill --signal=USR1 "$$TRAEFIK_CONTAINER"; fi; fi'
 StateDirectory=keepwatch-logrotate
 UMask=0077
 # Rotation creates files as root:keepwatch and signals Traefik through the
