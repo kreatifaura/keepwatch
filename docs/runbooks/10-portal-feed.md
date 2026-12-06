@@ -148,3 +148,24 @@ sudo systemctl enable --now keepwatch-ban-collector.timer
 
 If `permanent` shows `UNAVAILABLE`, check `sudo nft -j list sets`; if
 `temporary` does, check `sudo fail2ban-client status`.
+
+
+## Review repeat SSH offenders
+
+From the repository checkout, run the read-only Fail2Ban report on the
+monitored host:
+
+```bash
+sudo python3 scripts/repeat-offenders.py
+```
+
+The default review threshold is five distinct SSH ban records across at
+least three calendar days in a 30-day window. It reads the current and
+rotated Fail2Ban files, skips private and other non-public sources, and
+deduplicates overlapping records. Specify trusted or already blocked
+IPv4 addresses or CIDRs with repeated `--exclude` arguments. Use
+`--log` for another log target or `--json` to compare reports across hosts.
+
+Treat matches as candidates for review. Verify the source and trusted
+exceptions before making any permanent change. Counts reflect the logs
+retained on the host.
