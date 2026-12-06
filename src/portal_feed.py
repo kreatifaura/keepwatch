@@ -143,6 +143,7 @@ def auth_config(config_root):
     expiry = data.get("token_expiry")
 
     return {
+        **({"authentik_enabled": False} if data.get("authentik_enabled") is False else {}),
         "known_ssh_ips": [
             keepwatch.safe(ip, 64)
             for ip in (ips if isinstance(ips, list) else [])[:64]

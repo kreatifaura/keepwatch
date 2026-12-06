@@ -9,7 +9,7 @@ marked as yours. It never blocks anything.
 | Units | `keepwatch-ssh-collector.timer` (reads the journal, as root) and `keepwatch-auth.timer` (the monitor, as `keepwatch`), each 30 seconds after the last run |
 | Configuration | `/etc/keepwatch/auth.json` (example: `config/auth.example.json`); `/etc/keepwatch/authentik.env` for the token |
 | State | `/var/lib/keepwatch-auth`; the collector's feed in `/var/lib/keepwatch-ssh-feed` |
-| Installed by | `scripts/install.py --authentik-api <events URL>` |
+| Installed by | `scripts/install.py --ssh-monitor` for SSH only, or `--authentik-api <events URL>` for both |
 
 ## How it works
 
@@ -19,6 +19,15 @@ The SSH collector runs as root with systemd sandboxing. It reads only the
 API with a read-only token. No raw audit data is stored.
 
 ## Configure
+
+For SSH only, use `--ssh-monitor` on a fresh installation. Its auth
+configuration explicitly sets `authentik_enabled` to `false`. The service
+uses the existing Telegram credentials and skips Authentik polling.
+On an existing installation, stage the auth modules, config, SSH state
+directories and units as an additive change with the same SSH-only
+settings. Preserve the existing monitoring installation and credentials.
+
+For combined monitoring, configure Authentik as follows.
 
 1. **Authentik token.** In Authentik, create a service account whose token
    can only read events. Put the key in `/etc/keepwatch/authentik.env`,

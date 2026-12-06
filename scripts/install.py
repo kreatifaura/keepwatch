@@ -99,7 +99,7 @@ def read_unifi_config(path):
 
 
 def payload(interface, timezone, daily_report, backup_config=None, *,
-            traffic_log=None, rotate_container=None, authentik_api=None, unifi_config=None,
+            traffic_log=None, rotate_container=None, authentik_api=None, ssh_monitor=False, unifi_config=None,
             https_targets=(), ban_sets=(), geoip=False, portal=None):
     config = json.loads((SOURCE / "config/security.example.json").read_bytes())
     config["interface"] = interface
@@ -118,7 +118,7 @@ def payload(interface, timezone, daily_report, backup_config=None, *,
     if rotate_container is not None:
         modules += ("publish_health",)
         units += ROTATION_UNITS
-    if authentik_api is not None:
+    if ssh_monitor or authentik_api is not None:
         modules += ("auth", "auth_alerts", "ssh_collector", "threat_intelligence_collector")
         units += AUTH_UNITS
     if unifi_config is not None:
@@ -143,7 +143,7 @@ def payload(interface, timezone, daily_report, backup_config=None, *,
     profile = {"profile": "host-monitoring", "schema": 1, "timezone": timezone,
                "daily_report": daily_report, "backup": backup_config is not None,
                "traffic": traffic_log is not None, "logrotate": rotate_container is not None,
-               "auth": authentik_api is not None, "unifi": unifi_config is not None,
+               "auth": ssh_monitor or authentik_api is not None, "unifi": unifi_config is not None,
                "watchdog": bool(https_targets), "bans": bool(ban_sets), "geoip": geoip,
                "portal": portal is not None}
     files[CONFIG / "standalone.json"] = (json.dumps(profile).encode() + b"\n", 0o644)
@@ -155,8 +155,10 @@ def payload(interface, timezone, daily_report, backup_config=None, *,
         traffic = json.loads((SOURCE / "config/traffic.example.json").read_bytes())
         traffic["log"] = traffic_log
         files[CONFIG / "traffic.json"] = (json.dumps(traffic, indent=2).encode() + b"\n", 0o640)
-    if authentik_api is not None:
+    if ssh_monitor or authentik_api is not None:
         auth = {"api_url": authentik_api, "known_ssh_ips": [], "token_expiry": None}
+        if authentik_api is None:
+            auth["authentik_enabled"] = False
         files[CONFIG / "auth.json"] = (json.dumps(auth, indent=2).encode() + b"\n", 0o640)
     if unifi_config is not None:
         files[CONFIG / "unifi.json"] = (unifi_config, 0o640)
@@ -196,6 +198,8 @@ def payload(interface, timezone, daily_report, backup_config=None, *,
                 "Environment=TRAEFIK_CONTAINER=traefik\n",
                 f"Environment=TRAEFIK_CONTAINER={rotate_container}\n",
             )
+        if name == AUTH_UNITS[0] and authentik_api is None:
+            content = content.replace("EnvironmentFile=/etc/keepwatch/authentik.env\n", "")
         if name == UNIFI_UNITS[0]:
             content = content.replace(
                 "[Unit]\n", "[Unit]\nConditionPathExists=/var/lib/keepwatch-unifi/state.json\n", 1,
@@ -230,7 +234,7 @@ def payload(interface, timezone, daily_report, backup_config=None, *,
 
 
 def preflight(interface, timezone, daily_report, backup_config=None, *,
-              traffic_log=None, rotate_container=None, authentik_api=None, unifi_config=None,
+              traffic_log=None, rotate_container=None, authentik_api=None, ssh_monitor=False, unifi_config=None,
               https_targets=(), ban_sets=(), geoip=False, portal=None):
     if sys.platform != "linux" or not Path("/run/systemd/system").is_dir():
         raise ValueError("A booted Linux system with systemd is required")
@@ -300,7 +304,7 @@ def preflight(interface, timezone, daily_report, backup_config=None, *,
             raise ValueError("Specify a portal HTTPS ingest URL without credentials, query, or fragment")
     files = payload(interface, timezone, daily_report, backup_config,
                     traffic_log=traffic_log, rotate_container=rotate_container,
-                    authentik_api=authentik_api, unifi_config=unifi_config,
+                    authentik_api=authentik_api, ssh_monitor=ssh_monitor, unifi_config=unifi_config,
                     https_targets=https_targets, ban_sets=ban_sets, geoip=geoip, portal=portal)
     units = [path.name for path in files if path.parent == UNITS]
     states = [Path("/var/lib/keepwatch-security")]
@@ -312,7 +316,7 @@ def preflight(interface, timezone, daily_report, backup_config=None, *,
         states.append(Path("/var/lib/keepwatch-traffic"))
     if rotate_container is not None:
         states.extend((Path("/var/lib/keepwatch-logrotate"), REPORT_FEED))
-    if authentik_api is not None:
+    if ssh_monitor or authentik_api is not None:
         states.extend((Path("/var/lib/keepwatch-auth"), SSH_STATE, SSH_FEED))
     if unifi_config is not None:
         states.append(Path("/var/lib/keepwatch-unifi"))
@@ -438,6 +442,7 @@ def main():
     parser.add_argument("--backup-config", type=Path, help="Stage backup using this JSON configuration")
     parser.add_argument("--traffic-log", help="Stage Traefik monitoring for this absolute access-log path")
     parser.add_argument("--rotate-traefik-container", help="Also stage log rotation for this Docker container")
+    parser.add_argument("--ssh-monitor", action="store_true", help="Stage SSH login monitoring without Authentik")
     parser.add_argument("--authentik-api", help="Stage sign-in monitoring for this Authentik events URL")
     parser.add_argument("--unifi-config", type=Path, help="Stage UniFi with this network and device JSON")
     parser.add_argument("--https-target", action="append", default=[], help="Stage a watchdog target (repeatable)")
@@ -456,7 +461,7 @@ def main():
             portal = (args.portal_host_id, args.portal_url)
         files = preflight(args.interface, args.timezone, args.daily_report, backup_config,
                           traffic_log=args.traffic_log, rotate_container=args.rotate_traefik_container,
-                          authentik_api=args.authentik_api, unifi_config=unifi_config,
+                          authentik_api=args.authentik_api, ssh_monitor=args.ssh_monitor, unifi_config=unifi_config,
                           https_targets=args.https_target, ban_sets=args.ban_set,
                           geoip=args.geoip, portal=portal)
         if args.action == "plan":
@@ -471,6 +476,8 @@ def main():
                 print("Rotation signals container:", args.rotate_traefik_container)
             if args.authentik_api is not None:
                 print("Sign-in monitoring: SSH journal and", args.authentik_api)
+            elif args.ssh_monitor:
+                print("Sign-in monitoring: SSH journal only")
                 print("Before enabling sign-in monitoring: configure the Authentik token.")
             if unifi_config is not None:
                 print("UniFi: configure credentials and capture the first baseline before enabling monitoring.")

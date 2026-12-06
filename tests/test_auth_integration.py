@@ -1,7 +1,9 @@
 import datetime as dt
+import json
 import sys
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.error import HTTPError
 
@@ -69,6 +71,27 @@ class TestAuthIntegration(unittest.TestCase):
 
         self.assertIn("WARNING",message)
         self.assertIn("Classification: UNKNOWN",message)
+
+    def test_ssh_only_main_skips_authentik_and_processes_login(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            feed = root / "feed.json"
+            feed.write_text(json.dumps({"updated": NOW, "gap": 0, "events": [self.ssh_event(1,"success")]}))
+            (root / "state.json").write_text(json.dumps({"outbox": [], "ssh_seen": []}))
+            original_read = Path.read_text
+
+            def read(path, *args, **kwargs):
+                if path == Path("/etc/keepwatch/auth.json"):
+                    return json.dumps({"known_ssh_ips": [], "authentik_enabled": False})
+                return original_read(path, *args, **kwargs)
+
+            with patch.object(auth, "ROOT", root), patch.object(auth, "FEED", feed), \
+                    patch.object(Path, "read_text", read), patch.object(sys, "argv", ["auth"]), \
+                    patch.object(auth.time, "time", return_value=NOW), \
+                    patch.object(auth, "poll") as poll, patch.object(auth.security, "deliver") as deliver:
+                auth.main()
+            poll.assert_not_called()
+            self.assertIn("Successful SSH login", deliver.call_args.args[0]["outbox"][0])
 
     def test_root_ssh_login(self):
         message=auth_alerts.ssh_login(

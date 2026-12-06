@@ -641,23 +641,24 @@ def main():
         "Keepwatch Auth — WARNING: SSH collector unavailable; "
         "monitoring coverage PARTIAL"
     ) + chr(10) + notifications.timestamp(now)),now,3600,formatted=True)
-            poll(s,cfg,now,intelligence)
-            try:
-                for record in propose(s,feed_events,now,cfg.get('known_ssh_ips',())):
-                    notify(s,'threat:'+record['id'],notifications.safe_render(
-                        lambda: auth_alerts.threat_proposal(record,now,intelligence),
-                        lambda: ("Keepwatch Auth — WARNING: Threat response proposal "
-                                 "(observe only); source "+record['target']
-                                 +"; no action taken")+chr(10)+notifications.timestamp(now)),
-                        now,formatted=True)
-            except Exception:
-                threat_reason(s.setdefault('threat',{}),'coverage_partial',now)
-            expiry(
-                s,cfg,
-                dt.datetime.fromtimestamp(
-                    now,notifications.display_timezone()
-                ).date(),now=now
-            )
+            if cfg.get('authentik_enabled') is not False:
+                poll(s,cfg,now,intelligence)
+                try:
+                    for record in propose(s,feed_events,now,cfg.get('known_ssh_ips',())):
+                        notify(s,'threat:'+record['id'],notifications.safe_render(
+                            lambda: auth_alerts.threat_proposal(record,now,intelligence),
+                            lambda: ("Keepwatch Auth — WARNING: Threat response proposal "
+                                     "(observe only); source "+record['target']
+                                     +"; no action taken")+chr(10)+notifications.timestamp(now)),
+                            now,formatted=True)
+                except Exception:
+                    threat_reason(s.setdefault('threat',{}),'coverage_partial',now)
+                expiry(
+                    s,cfg,
+                    dt.datetime.fromtimestamp(
+                        now,notifications.display_timezone()
+                    ).date(),now=now
+                )
             s['alerts']={k:v for k,v in s.get('alerts',{}).items() if now-v<604800}
         security.atomic_save(path,s); security.deliver(s,path)
 if __name__=='__main__': main()
