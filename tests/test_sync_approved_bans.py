@@ -23,7 +23,7 @@ class SignedBanDeliveryTest(unittest.TestCase):
             subprocess.run([OPENSSL, 'genpkey', '-algorithm', 'Ed25519', '-out', str(private)], check=True)
             subprocess.run([OPENSSL, 'pkey', '-in', str(private), '-pubout', '-out', str(public)], check=True)
             SYNC['signature'].__globals__['OPENSSL'] = OPENSSL
-            record = {'schema': 'guardian-ban-queue-delivery/1', 'site': 'kreatifaura',
+            record = {'schema': 'guardian-ban-queue-delivery/1', 'site': 'example-host',
                       'nonce': 'proper-nonce', 'expires_at': 1200, 'batch': None}
             payload = json.dumps(record).encode()
             response = {
@@ -31,14 +31,14 @@ class SignedBanDeliveryTest(unittest.TestCase):
                 'signature': base64.b64encode(SYNC['signature'](payload, private)).decode(),
             }
             check = SYNC['verify_delivery']
-            self.assertIsNone(check(response, public, 'kreatifaura', 'proper-nonce', 1100))
+            self.assertIsNone(check(response, public, 'example-host', 'proper-nonce', 1100))
             for site, nonce, now in (
-                ('kingkontol', 'proper-nonce', 1100),
-                ('kreatifaura', 'wrong-nonce', 1100),
-                ('kreatifaura', 'proper-nonce', 1200),
+                ('other-site', 'proper-nonce', 1100),
+                ('example-host', 'wrong-nonce', 1100),
+                ('example-host', 'proper-nonce', 1200),
             ):
                 with self.assertRaises(ValueError):
                     check(response, public, site, nonce, now)
             invalid = {**response, 'payload': base64.b64encode(payload + b' ').decode()}
             with self.assertRaises(subprocess.CalledProcessError):
-                check(invalid, public, 'kreatifaura', 'proper-nonce', 1100)
+                check(invalid, public, 'example-host', 'proper-nonce', 1100)
